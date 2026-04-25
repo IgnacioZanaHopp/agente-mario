@@ -1,0 +1,144 @@
+import argparse
+import csv
+import os
+import random
+
+import numpy as np
+import torch
+
+from agent import DQNAgent
+from config import (
+    EPISODES,
+    MAX_STEPS_PER_EPISODE,
+    MIN_REPLAY_SIZE,
+    MODEL_FILE,
+    MODELS_DIR,
+    RESULTS_DIR,
+)
+from environment import make_mario_env
+from fsm_agent import FSMAgent
+
+
+def set_seed(seed, env=None):
+    if seed is None:
+        return
+
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+    if env is not None:
+        env.seed(seed)
+        if hasattr(env.action_space, "seed"):
+            env.action_space.seed(seed)
+
+
+def build_metrics_path(output_dir, agent_name, seed, episodes):
+    os.makedirs(output_dir, exist_ok=True)
+    seed_text = str(seed) if seed is not None else "none"
+    filename = f"{agent_name}_seed{seed_text}_episodes{episodes}.csv"
+    return os.path.join(output_dir, filename)
+
+
+def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
+          output_dir=RESULTS_DIR):
+    os.makedirs(output_dir, exist_ok=True)
+    os.makedirs(MODELS_DIR, exist_ok=True)
+
+    env = make_mario_env(render=render)
+    set_seed(seed, env)
+    metrics_path = build_metrics_path(output_dir, agent_name, seed, episodes)
+
+    if agent_name == "dqn":
+        agent = DQNAgent(
+            state_shape=env.observation_space.shape,
+            num_actions=env.action_space.n,
+        )
+    else:
+        agent = FSMAgent()
+
+    with open(metrics_path, mode="w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["episode", "reward", "steps", "completed", "x_pos", "epsilon"])
+
+        for episode in range(1, episodes + 1):
+            state = env.reset()
+            total_reward = 0.0
+            steps = 0
+            done = False
+            info = {}
+
+            while not done and steps < MAX_STEPS_PER_EPISODE:
+                if agent_name == "dqn":
+                    action = agent.select_action(state, training=True)
+                else:
+                    action = agent.select_action(state)
+
+                next_state, reward, done, info = env.step(action)
+
+                if agent_name == "dqn":
+                    agent.store_transition(state, action, reward, next_state, done)
+
+                    if len(agent.replay_buffer) >= MIN_REPLAY_SIZE:
+                        agent.train_step()
+
+                state = next_state
+                total_reward += reward
+                steps += 1
+
+            if agent_name == "dqn":
+                agent.decay_epsilon()
+                epsilon = round(agent.epsilon, 4)
+            else:
+                epsilon = 0.0
+
+            completed = int(info.get("flag_get", False))
+            x_pos = int(info.get("x_pos", 0))
+            writer.writerow([
+                episode,
+                round(total_reward, 2),
+                steps,
+                completed,
+                x_pos,
+                epsilon,
+            ])
+            file.flush()
+
+            print(
+                f"Episodio {episode}/{episodes} | "
+                f"reward={total_reward:.2f} | pasos={steps} | "
+                f"x={x_pos} | completado={completed} | epsilon={epsilon:.4f}"
+            )
+
+            if agent_name == "dqn" and episode % 10 == 0:
+                agent.save(MODEL_FILE)
+
+    if agent_name == "dqn":
+        agent.save(MODEL_FILE)
+        print(f"Entrenamiento terminado. Modelo guardado en {MODEL_FILE}")
+    else:
+        print("Ejecucion FSM terminada. No se guarda modelo.")
+
+    env.close()
+    print(f"Metricas guardadas en {metrics_path}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Entrenar o evaluar agentes en Super Mario Bros")
+    parser.add_argument("--episodes", type=int, default=EPISODES)
+    parser.add_argument("--render", action="store_true")
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--agent", choices=["dqn", "fsm"], default="dqn")
+    parser.add_argument("--output", default=RESULTS_DIR)
+    args = parser.parse_args()
+
+    train(
+        episodes=args.episodes,
+        render=args.render,
+        seed=args.seed,
+        agent_name=args.agent,
+        output_dir=args.output,
+    )
