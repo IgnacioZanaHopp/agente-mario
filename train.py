@@ -65,11 +65,24 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
 
     with open(metrics_path, mode="w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
-        writer.writerow(["episode", "reward", "steps", "completed", "x_pos", "epsilon"])
+        writer.writerow([
+            "episode",
+            "reward",
+            "raw_reward",
+            "shaped_reward",
+            "episode_duration",
+            "steps",
+            "completed",
+            "died",
+            "x_pos",
+            "max_x_pos",
+            "epsilon",
+        ])
 
         for episode in range(1, episodes + 1):
             state = env.reset()
-            total_reward = 0.0
+            total_shaped_reward = 0.0
+            total_raw_reward = 0.0
             steps = 0
             done = False
             info = {}
@@ -95,7 +108,8 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
                         agent.train_step()
 
                 state = next_state
-                total_reward += reward
+                total_shaped_reward += reward
+                total_raw_reward += float(info.get("raw_reward", reward))
                 steps += 1
 
             if agent_name == "dqn":
@@ -105,21 +119,29 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
                 epsilon = 0.0
 
             completed = int(info.get("flag_get", False))
+            died = int(info.get("died", False))
             x_pos = int(info.get("x_pos", 0))
+            max_x_pos = int(info.get("max_x_pos", x_pos))
             writer.writerow([
                 episode,
-                round(total_reward, 2),
+                round(total_shaped_reward, 2),
+                round(total_raw_reward, 2),
+                round(total_shaped_reward, 2),
+                steps,
                 steps,
                 completed,
+                died,
                 x_pos,
+                max_x_pos,
                 epsilon,
             ])
             file.flush()
 
             print(
                 f"Episodio {episode}/{episodes} | "
-                f"reward={total_reward:.2f} | pasos={steps} | "
-                f"x={x_pos} | completado={completed} | epsilon={epsilon:.4f}"
+                f"reward={total_shaped_reward:.2f} | raw={total_raw_reward:.2f} | "
+                f"pasos={steps} | x={x_pos} | max_x={max_x_pos} | "
+                f"completado={completed} | murio={died} | epsilon={epsilon:.4f}"
             )
 
             if agent_name == "dqn" and episode % 10 == 0:

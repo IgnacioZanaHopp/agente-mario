@@ -10,13 +10,21 @@ from nes_py.wrappers import JoypadSpace
 
 from config import (
     DEATH_PENALTY,
+    EARLY_DEATH_PENALTY_SCALE,
+    EARLY_DEATH_STEPS,
     ENV_NAME,
     FRAME_SIZE,
     FRAME_SKIP,
     FRAME_STACK,
+    LEVEL_COMPLETE_REWARD,
     LONG_STAGNATION_PENALTY,
+    MILESTONE_INTERVAL,
+    MILESTONE_REWARD,
+    SHORT_EPISODE_PENALTY,
+    SHORT_EPISODE_STEPS,
     STAGNATION_LIMIT,
     STAGNATION_PENALTY,
+    SURVIVAL_REWARD,
     X_POSITION_REWARD_SCALE,
 )
 
@@ -39,6 +47,9 @@ class MarioPreprocessWrapper(gym.Wrapper):
         self.render_enabled = render
         self.frames = deque(maxlen=frame_stack)
         self.prev_x_pos = None
+        self.max_x_pos = 0
+        self.next_milestone = MILESTONE_INTERVAL
+        self.episode_steps = 0
         self.stagnation_steps = 0
 
         self.observation_space = spaces.Box(
@@ -58,6 +69,9 @@ class MarioPreprocessWrapper(gym.Wrapper):
 
         # Reinicia el estado usado por reward shaping en cada episodio.
         self.prev_x_pos = None
+        self.max_x_pos = 0
+        self.next_milestone = MILESTONE_INTERVAL
+        self.episode_steps = 0
         self.stagnation_steps = 0
 
         return self._get_stacked_state()
@@ -79,18 +93,22 @@ class MarioPreprocessWrapper(gym.Wrapper):
             if done:
                 break
 
+        self.episode_steps += 1
         shaped_reward = self._shape_reward(total_reward, done, info)
         processed = self._preprocess_frame(state)
         self.frames.append(processed)
 
-        # Conserva informacion util para analisis sin cambiar el contrato del CSV.
+        # Conserva informacion util para analisis y logging.
         info["raw_reward"] = total_reward
         info["shaped_reward"] = shaped_reward
+        info["episode_steps"] = self.episode_steps
+        info["died"] = bool(done and not info.get("flag_get", False))
 
         return self._get_stacked_state(), shaped_reward, done, info
 
     def _shape_reward(self, raw_reward, done, info):
         current_x = int(info.get("x_pos", 0))
+        completed = bool(info.get("flag_get", False))
 
         if self.prev_x_pos is None:
             x_delta = 0
@@ -98,10 +116,18 @@ class MarioPreprocessWrapper(gym.Wrapper):
             x_delta = current_x - self.prev_x_pos
 
         self.prev_x_pos = current_x
+        self.max_x_pos = max(self.max_x_pos, current_x)
         info["x_delta"] = x_delta
 
-        # Senal principal: premiar avance real en x_position, no el reward crudo.
+        milestone_reward = 0.0
+        while self.max_x_pos >= self.next_milestone:
+            milestone_reward += MILESTONE_REWARD
+            self.next_milestone += MILESTONE_INTERVAL
+
+        # Senal principal: premiar avance real en x_position con escala moderada.
         shaped_reward = X_POSITION_REWARD_SCALE * float(x_delta)
+        shaped_reward += milestone_reward
+        shaped_reward += SURVIVAL_REWARD
 
         # Penaliza acciones que no producen avance para evitar politicas estaticas.
         if x_delta <= 0:
@@ -114,9 +140,30 @@ class MarioPreprocessWrapper(gym.Wrapper):
         if self.stagnation_steps >= STAGNATION_LIMIT:
             shaped_reward += LONG_STAGNATION_PENALTY
 
-        # Morir debe ser claramente peor que cortar una trayectoria prometedora.
-        if done and not info.get("flag_get", False):
+        completion_reward = 0.0
+        early_death_penalty = 0.0
+        short_episode_penalty = 0.0
+
+        if done and completed:
+            completion_reward = LEVEL_COMPLETE_REWARD
+            shaped_reward += completion_reward
+
+        # Morir temprano debe dominar sobre el reward de un avance corto.
+        if done and not completed:
+            survival_ratio = min(1.0, self.episode_steps / float(EARLY_DEATH_STEPS))
+            early_death_penalty = EARLY_DEATH_PENALTY_SCALE * (1.0 - survival_ratio)
             shaped_reward += DEATH_PENALTY
+            shaped_reward += early_death_penalty
+
+            if self.episode_steps < SHORT_EPISODE_STEPS:
+                short_episode_penalty = SHORT_EPISODE_PENALTY
+                shaped_reward += short_episode_penalty
+
+        info["milestone_reward"] = milestone_reward
+        info["completion_reward"] = completion_reward
+        info["early_death_penalty"] = early_death_penalty
+        info["short_episode_penalty"] = short_episode_penalty
+        info["max_x_pos"] = self.max_x_pos
 
         return shaped_reward
 
