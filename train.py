@@ -2,7 +2,6 @@ import argparse
 import csv
 import os
 import random
-from collections import deque
 
 import numpy as np
 import torch
@@ -10,11 +9,6 @@ import torch
 from agent import DQNAgent
 from config import (
     EPISODES,
-    EPSILON_RECOVERY_BOOST,
-    EPSILON_RECOVERY_DROP_RATIO,
-    EPSILON_RECOVERY_ENABLED,
-    EPSILON_RECOVERY_MAX,
-    EPSILON_RECOVERY_WINDOW,
     MAX_STEPS_PER_EPISODE,
     MIN_REPLAY_SIZE,
     MODEL_FILE,
@@ -68,8 +62,6 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
         agent = FSMAgent()
 
     global_env_steps = 0
-    recent_max_x = deque(maxlen=EPSILON_RECOVERY_WINDOW)
-    best_recent_avg_x = 0.0
 
     with open(metrics_path, mode="w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
@@ -134,26 +126,7 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
             )
 
             if agent_name == "dqn":
-                recent_max_x.append(max_x_pos)
                 agent.decay_epsilon()
-
-                if (
-                    EPSILON_RECOVERY_ENABLED
-                    and len(recent_max_x) == recent_max_x.maxlen
-                ):
-                    recent_avg_x = float(np.mean(recent_max_x))
-                    if recent_avg_x > best_recent_avg_x:
-                        best_recent_avg_x = recent_avg_x
-                    elif (
-                        best_recent_avg_x > 0.0
-                        and recent_avg_x < best_recent_avg_x * EPSILON_RECOVERY_DROP_RATIO
-                        and completed == 0
-                    ):
-                        agent.epsilon = min(
-                            EPSILON_RECOVERY_MAX,
-                            agent.epsilon + EPSILON_RECOVERY_BOOST,
-                        )
-
                 epsilon = round(agent.epsilon, 4)
             else:
                 epsilon = 0.0

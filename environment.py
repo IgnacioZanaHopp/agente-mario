@@ -18,21 +18,12 @@ from config import (
     FRAME_SIZE,
     FRAME_SKIP,
     FRAME_STACK,
-    LATE_DEATH_X_THRESHOLD,
-    LATE_PROGRESS_DEATH_RELIEF,
     LEVEL_COMPLETE_REWARD,
     LONG_STAGNATION_PENALTY,
     MILESTONE_INTERVAL,
     MILESTONE_REWARD,
-    REPEATED_DEATH_PENALTY,
-    REPEATED_DEATH_PENALTY_CAP,
-    REPEATED_DEATH_ZONE_SIZE,
-    SHORT_EPISODE_PENALTY,
-    SHORT_EPISODE_STEPS,
     STAGNATION_LIMIT,
     STAGNATION_PENALTY,
-    SUICIDAL_DEATH_PENALTY,
-    SUICIDAL_DEATH_X_THRESHOLD,
     SURVIVAL_PROGRESS_WINDOW,
     SURVIVAL_REWARD,
     X_DELTA_LOG_WINDOW,
@@ -64,7 +55,6 @@ class MarioPreprocessWrapper(gym.Wrapper):
         self.stagnation_steps = 0
         self.recent_x_deltas = deque(maxlen=SURVIVAL_PROGRESS_WINDOW)
         self.x_delta_log_window = deque(maxlen=X_DELTA_LOG_WINDOW)
-        self.death_zone_counts = {}
 
         self.observation_space = spaces.Box(
             low=0.0,
@@ -144,8 +134,8 @@ class MarioPreprocessWrapper(gym.Wrapper):
             milestone_reward += MILESTONE_REWARD
             self.next_milestone += MILESTONE_INTERVAL
 
-        # Senal principal: premiar avance real, pero con peso bajo para que no
-        # compense muertes evitables.
+        # Senal principal: avanzar siempre es positivo. Solo se recorta el
+        # retroceso para no castigar saltos o scroll con ruido de x_pos.
         positive_x_delta = max(0, x_delta)
         shaped_reward = X_POSITION_REWARD_SCALE * float(positive_x_delta)
         shaped_reward += milestone_reward
@@ -169,17 +159,14 @@ class MarioPreprocessWrapper(gym.Wrapper):
             shaped_reward += LONG_STAGNATION_PENALTY
 
         completion_reward = 0.0
-        death_progress_adjustment = 0.0
         early_death_penalty = 0.0
-        suicidal_death_penalty = 0.0
-        repeated_death_penalty = 0.0
-        short_episode_penalty = 0.0
+        early_progress_death_penalty = 0.0
 
         if done and completed:
             completion_reward = LEVEL_COMPLETE_REWARD
             shaped_reward += completion_reward
 
-        # Morir temprano debe dominar sobre el reward de un avance corto.
+        # Morir es negativo, pero acotado para que el agente siga explorando.
         if done and not completed:
             shaped_reward += DEATH_PENALTY
 
@@ -187,50 +174,20 @@ class MarioPreprocessWrapper(gym.Wrapper):
                 progress_gap = (
                     EARLY_DEATH_X_THRESHOLD - self.max_x_pos
                 ) / float(EARLY_DEATH_X_THRESHOLD)
-                death_progress_adjustment = (
+                early_progress_death_penalty = (
                     EARLY_PROGRESS_DEATH_PENALTY * progress_gap
                 )
-            elif self.max_x_pos > LATE_DEATH_X_THRESHOLD:
-                late_progress = min(
-                    1.0,
-                    (self.max_x_pos - LATE_DEATH_X_THRESHOLD) / 1000.0,
-                )
-                death_progress_adjustment = LATE_PROGRESS_DEATH_RELIEF * late_progress
 
             survival_ratio = min(1.0, self.episode_steps / float(EARLY_DEATH_STEPS))
             early_death_penalty = EARLY_DEATH_PENALTY_SCALE * (1.0 - survival_ratio)
-            shaped_reward += death_progress_adjustment
+            shaped_reward += early_progress_death_penalty
             shaped_reward += early_death_penalty
-
-            if self.max_x_pos < SUICIDAL_DEATH_X_THRESHOLD:
-                suicidal_death_penalty = SUICIDAL_DEATH_PENALTY
-                shaped_reward += suicidal_death_penalty
-
-            death_zone = (
-                self.max_x_pos // REPEATED_DEATH_ZONE_SIZE
-            ) * REPEATED_DEATH_ZONE_SIZE
-            death_count = self.death_zone_counts.get(death_zone, 0) + 1
-            self.death_zone_counts[death_zone] = death_count
-            repeated_death_penalty = max(
-                REPEATED_DEATH_PENALTY_CAP,
-                REPEATED_DEATH_PENALTY * float(death_count - 1),
-            )
-            shaped_reward += repeated_death_penalty
-            info["death_zone"] = death_zone
-            info["death_zone_count"] = death_count
-
-            if self.episode_steps < SHORT_EPISODE_STEPS:
-                short_episode_penalty = SHORT_EPISODE_PENALTY
-                shaped_reward += short_episode_penalty
 
         info["milestone_reward"] = milestone_reward
         info["survival_reward"] = survival_reward
         info["completion_reward"] = completion_reward
-        info["death_progress_adjustment"] = death_progress_adjustment
+        info["early_progress_death_penalty"] = early_progress_death_penalty
         info["early_death_penalty"] = early_death_penalty
-        info["suicidal_death_penalty"] = suicidal_death_penalty
-        info["repeated_death_penalty"] = repeated_death_penalty
-        info["short_episode_penalty"] = short_episode_penalty
         info["max_x_pos"] = self.max_x_pos
         if self.x_delta_log_window:
             info["avg_x_delta_last_50_steps"] = float(
