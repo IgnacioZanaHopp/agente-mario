@@ -2,6 +2,7 @@ import argparse
 import csv
 import os
 import random
+from collections import deque
 
 import numpy as np
 import torch
@@ -9,6 +10,11 @@ import torch
 from agent import DQNAgent
 from config import (
     EPISODES,
+    EPSILON_RECOVERY_BOOST,
+    EPSILON_RECOVERY_DROP_RATIO,
+    EPSILON_RECOVERY_ENABLED,
+    EPSILON_RECOVERY_MAX,
+    EPSILON_RECOVERY_WINDOW,
     MAX_STEPS_PER_EPISODE,
     MIN_REPLAY_SIZE,
     MODEL_FILE,
@@ -62,6 +68,8 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
         agent = FSMAgent()
 
     global_env_steps = 0
+    recent_max_x = deque(maxlen=EPSILON_RECOVERY_WINDOW)
+    best_recent_avg_x = 0.0
 
     with open(metrics_path, mode="w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
@@ -76,6 +84,9 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
             "died",
             "x_pos",
             "max_x_pos",
+            "survival_time",
+            "death_position",
+            "avg_x_delta_last_50_steps",
             "epsilon",
         ])
 
@@ -112,16 +123,41 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
                 total_raw_reward += float(info.get("raw_reward", reward))
                 steps += 1
 
-            if agent_name == "dqn":
-                agent.decay_epsilon()
-                epsilon = round(agent.epsilon, 4)
-            else:
-                epsilon = 0.0
-
             completed = int(info.get("flag_get", False))
             died = int(info.get("died", False))
             x_pos = int(info.get("x_pos", 0))
             max_x_pos = int(info.get("max_x_pos", x_pos))
+            survival_time = int(info.get("survival_time", steps))
+            death_position = int(info.get("death_position", 0))
+            avg_x_delta_last_50_steps = float(
+                info.get("avg_x_delta_last_50_steps", 0.0)
+            )
+
+            if agent_name == "dqn":
+                recent_max_x.append(max_x_pos)
+                agent.decay_epsilon()
+
+                if (
+                    EPSILON_RECOVERY_ENABLED
+                    and len(recent_max_x) == recent_max_x.maxlen
+                ):
+                    recent_avg_x = float(np.mean(recent_max_x))
+                    if recent_avg_x > best_recent_avg_x:
+                        best_recent_avg_x = recent_avg_x
+                    elif (
+                        best_recent_avg_x > 0.0
+                        and recent_avg_x < best_recent_avg_x * EPSILON_RECOVERY_DROP_RATIO
+                        and completed == 0
+                    ):
+                        agent.epsilon = min(
+                            EPSILON_RECOVERY_MAX,
+                            agent.epsilon + EPSILON_RECOVERY_BOOST,
+                        )
+
+                epsilon = round(agent.epsilon, 4)
+            else:
+                epsilon = 0.0
+
             writer.writerow([
                 episode,
                 round(total_shaped_reward, 2),
@@ -133,6 +169,9 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
                 died,
                 x_pos,
                 max_x_pos,
+                survival_time,
+                death_position,
+                round(avg_x_delta_last_50_steps, 3),
                 epsilon,
             ])
             file.flush()
@@ -141,6 +180,7 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
                 f"Episodio {episode}/{episodes} | "
                 f"reward={total_shaped_reward:.2f} | raw={total_raw_reward:.2f} | "
                 f"pasos={steps} | x={x_pos} | max_x={max_x_pos} | "
+                f"avg_dx50={avg_x_delta_last_50_steps:.2f} | "
                 f"completado={completed} | murio={died} | epsilon={epsilon:.4f}"
             )
 
