@@ -10,20 +10,18 @@ from nes_py.wrappers import JoypadSpace
 
 from config import (
     DEATH_PENALTY,
-    EARLY_DEATH_X_THRESHOLD,
-    EARLY_DEATH_PENALTY_SCALE,
-    EARLY_DEATH_STEPS,
-    EARLY_PROGRESS_DEATH_PENALTY,
     ENV_NAME,
     FRAME_SIZE,
     FRAME_SKIP,
     FRAME_STACK,
+    KEY_ZONE_REWARDS,
     LEVEL_COMPLETE_REWARD,
     LONG_STAGNATION_PENALTY,
     MILESTONE_INTERVAL,
     MILESTONE_REWARD,
     STAGNATION_LIMIT,
     STAGNATION_PENALTY,
+    SURVIVAL_PROGRESS_MIN_DELTA,
     SURVIVAL_PROGRESS_WINDOW,
     SURVIVAL_REWARD,
     X_DELTA_LOG_WINDOW,
@@ -51,6 +49,7 @@ class MarioPreprocessWrapper(gym.Wrapper):
         self.prev_x_pos = None
         self.max_x_pos = 0
         self.next_milestone = MILESTONE_INTERVAL
+        self.claimed_key_zones = set()
         self.episode_steps = 0
         self.stagnation_steps = 0
         self.recent_x_deltas = deque(maxlen=SURVIVAL_PROGRESS_WINDOW)
@@ -75,6 +74,7 @@ class MarioPreprocessWrapper(gym.Wrapper):
         self.prev_x_pos = None
         self.max_x_pos = 0
         self.next_milestone = MILESTONE_INTERVAL
+        self.claimed_key_zones.clear()
         self.episode_steps = 0
         self.stagnation_steps = 0
         self.recent_x_deltas.clear()
@@ -134,16 +134,23 @@ class MarioPreprocessWrapper(gym.Wrapper):
             milestone_reward += MILESTONE_REWARD
             self.next_milestone += MILESTONE_INTERVAL
 
+        key_zone_reward = 0.0
+        for zone_x, zone_reward in KEY_ZONE_REWARDS:
+            if self.max_x_pos >= zone_x and zone_x not in self.claimed_key_zones:
+                key_zone_reward += zone_reward
+                self.claimed_key_zones.add(zone_x)
+
         # Senal principal: avanzar siempre es positivo. Solo se recorta el
         # retroceso para no castigar saltos o scroll con ruido de x_pos.
         positive_x_delta = max(0, x_delta)
         shaped_reward = X_POSITION_REWARD_SCALE * float(positive_x_delta)
         shaped_reward += milestone_reward
+        shaped_reward += key_zone_reward
 
         # Supervivencia real: solo se premia cuando el agente sigue avanzando.
         recent_progress = sum(delta for delta in self.recent_x_deltas if delta > 0)
         survival_reward = 0.0
-        if x_delta > 0 and recent_progress > 0:
+        if x_delta > 0 and recent_progress >= SURVIVAL_PROGRESS_MIN_DELTA:
             survival_reward = SURVIVAL_REWARD
             shaped_reward += survival_reward
 
@@ -159,35 +166,20 @@ class MarioPreprocessWrapper(gym.Wrapper):
             shaped_reward += LONG_STAGNATION_PENALTY
 
         completion_reward = 0.0
-        early_death_penalty = 0.0
-        early_progress_death_penalty = 0.0
 
         if done and completed:
             completion_reward = LEVEL_COMPLETE_REWARD
             shaped_reward += completion_reward
 
-        # Morir es negativo, pero acotado para que el agente siga explorando.
+        # Morir es negativo, pero no se escala con progreso: completar debe
+        # dominar el retorno sin hacer inviable la exploracion.
         if done and not completed:
             shaped_reward += DEATH_PENALTY
 
-            if self.max_x_pos < EARLY_DEATH_X_THRESHOLD:
-                progress_gap = (
-                    EARLY_DEATH_X_THRESHOLD - self.max_x_pos
-                ) / float(EARLY_DEATH_X_THRESHOLD)
-                early_progress_death_penalty = (
-                    EARLY_PROGRESS_DEATH_PENALTY * progress_gap
-                )
-
-            survival_ratio = min(1.0, self.episode_steps / float(EARLY_DEATH_STEPS))
-            early_death_penalty = EARLY_DEATH_PENALTY_SCALE * (1.0 - survival_ratio)
-            shaped_reward += early_progress_death_penalty
-            shaped_reward += early_death_penalty
-
         info["milestone_reward"] = milestone_reward
+        info["key_zone_reward"] = key_zone_reward
         info["survival_reward"] = survival_reward
         info["completion_reward"] = completion_reward
-        info["early_progress_death_penalty"] = early_progress_death_penalty
-        info["early_death_penalty"] = early_death_penalty
         info["max_x_pos"] = self.max_x_pos
         if self.x_delta_log_window:
             info["avg_x_delta_last_50_steps"] = float(
