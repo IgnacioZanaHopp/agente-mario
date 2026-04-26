@@ -9,6 +9,7 @@ import torch
 
 from agent import DQNAgent
 from config import (
+    DEVICE,
     EPISODES,
     MAX_STEPS_PER_EPISODE,
     MIN_REPLAY_SIZE,
@@ -55,6 +56,69 @@ def format_duration(seconds):
     minutes = (total_seconds % 3600) // 60
     seconds = total_seconds % 60
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
+def format_cuda_memory(num_bytes):
+    return f"{num_bytes / (1024 ** 2):.2f} MB"
+
+
+def print_cuda_startup_diagnostics(device, require_cuda=False):
+    cuda_available = torch.cuda.is_available()
+    print("Diagnostico CUDA inicial")
+    print(f"- torch.__version__: {torch.__version__}")
+    print(f"- torch.cuda.is_available(): {cuda_available}")
+
+    if cuda_available:
+        current_device = torch.cuda.current_device()
+        print(f"- GPU: {torch.cuda.get_device_name(current_device)}")
+        print(
+            "- memoria GPU asignada: "
+            f"{format_cuda_memory(torch.cuda.memory_allocated(current_device))}"
+        )
+        print(
+            "- memoria GPU reservada: "
+            f"{format_cuda_memory(torch.cuda.memory_reserved(current_device))}"
+        )
+    else:
+        print("- GPU: no disponible")
+
+    print(f"- device seleccionado: {device}")
+
+    if require_cuda and not cuda_available:
+        raise RuntimeError(
+            "CUDA requerido, pero no está disponible. Revisa instalación de "
+            "PyTorch con CUDA o el entorno virtual."
+        )
+
+
+def run_device_smoke_test(device, require_cuda=False):
+    tensor = torch.ones((2, 2), device=device)
+    result = tensor * 2.0
+    print(f"Smoke test device tensor: {result.device}")
+
+    if require_cuda and result.device.type != "cuda":
+        raise RuntimeError(
+            "CUDA requerido, pero el smoke test no se ejecuto en CUDA."
+        )
+
+
+def print_cuda_episode_diagnostics(agent, episode):
+    device = getattr(agent, "device", torch.device(DEVICE))
+    gpu_active = device.type == "cuda" and torch.cuda.is_available()
+    print(f"Diagnostico GPU episodio {episode}")
+    print(f"- device agente: {device}")
+    print(f"- GPU activa: {'sí' if gpu_active else 'no'}")
+
+    if gpu_active:
+        current_device = torch.cuda.current_device()
+        print(
+            "- memoria GPU asignada: "
+            f"{format_cuda_memory(torch.cuda.memory_allocated(current_device))}"
+        )
+        print(
+            "- memoria GPU reservada: "
+            f"{format_cuda_memory(torch.cuda.memory_reserved(current_device))}"
+        )
 
 
 class SuccessReplaySampler:
@@ -182,10 +246,12 @@ class SuccessReplaySampler:
 
 
 def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
-          output_dir=RESULTS_DIR):
+          output_dir=RESULTS_DIR, require_cuda=False):
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs(MODELS_DIR, exist_ok=True)
     training_start_time = time.perf_counter()
+    selected_device = torch.device(DEVICE)
+    print_cuda_startup_diagnostics(selected_device, require_cuda=require_cuda)
 
     env = make_mario_env(render=render)
     set_seed(seed, env)
@@ -198,10 +264,12 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
         )
         success_sampler = SuccessReplaySampler(agent.replay_buffer)
         success_sampler.install()
+        selected_device = agent.device
     else:
         agent = FSMAgent()
         success_sampler = None
 
+    run_device_smoke_test(selected_device, require_cuda=require_cuda)
     global_env_steps = 0
 
     with open(metrics_path, mode="w", newline="", encoding="utf-8") as file:
@@ -383,6 +451,7 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
             )
 
             if agent_name == "dqn" and episode % 10 == 0:
+                print_cuda_episode_diagnostics(agent, episode)
                 agent.save(MODEL_FILE)
 
     if agent_name == "dqn":
@@ -408,6 +477,7 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--agent", choices=["dqn", "fsm"], default="dqn")
     parser.add_argument("--output", default=RESULTS_DIR)
+    parser.add_argument("--require_cuda", action="store_true")
     args = parser.parse_args()
 
     train(
@@ -416,4 +486,5 @@ if __name__ == "__main__":
         seed=args.seed,
         agent_name=args.agent,
         output_dir=args.output,
+        require_cuda=args.require_cuda,
     )
