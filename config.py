@@ -10,19 +10,30 @@ FRAME_SKIP = 4
 # Entrenamiento
 EPISODES = 500
 MAX_STEPS_PER_EPISODE = 5000
-BATCH_SIZE = 32
-REPLAY_BUFFER_SIZE = 50_000
-MIN_REPLAY_SIZE = 5_000
+BATCH_SIZE = 64
+REPLAY_BUFFER_SIZE = 100_000
+MIN_REPLAY_SIZE = 10_000
+
+# Entrena cada N transiciones para reducir updates sobre muestras consecutivas
+# demasiado correlacionadas. Mantiene el loop simple y compatible con DQN.
+TRAIN_EVERY = 4
 
 # Hiperparametros DQN
 LEARNING_RATE = 1e-4
 GAMMA = 0.99
-TARGET_UPDATE_FREQ = 1000
+TARGET_UPDATE_FREQ = 2000
 
 # Exploracion epsilon-greedy
 EPSILON_START = 1.0
 EPSILON_END = 0.05
-EPSILON_DECAY = 0.995
+EPSILON_DECAY = 0.99
+
+# Reward shaping: el avance horizontal pasa a ser la senal principal.
+X_POSITION_REWARD_SCALE = 1.0
+DEATH_PENALTY = -15.0
+STAGNATION_PENALTY = -0.2
+STAGNATION_LIMIT = 20
+LONG_STAGNATION_PENALTY = -1.0
 
 # Archivos de salida
 RESULTS_DIR = "results"

@@ -14,6 +14,7 @@ from config import (
     MODEL_FILE,
     MODELS_DIR,
     RESULTS_DIR,
+    TRAIN_EVERY,
 )
 from environment import make_mario_env
 from fsm_agent import FSMAgent
@@ -60,6 +61,8 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
     else:
         agent = FSMAgent()
 
+    global_env_steps = 0
+
     with open(metrics_path, mode="w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["episode", "reward", "steps", "completed", "x_pos", "epsilon"])
@@ -81,8 +84,14 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
 
                 if agent_name == "dqn":
                     agent.store_transition(state, action, reward, next_state, done)
+                    global_env_steps += 1
 
-                    if len(agent.replay_buffer) >= MIN_REPLAY_SIZE:
+                    # Entrena con menor frecuencia para bajar correlacion entre
+                    # updates consecutivos y estabilizar los targets del DQN.
+                    if (
+                        len(agent.replay_buffer) >= MIN_REPLAY_SIZE
+                        and global_env_steps % TRAIN_EVERY == 0
+                    ):
                         agent.train_step()
 
                 state = next_state

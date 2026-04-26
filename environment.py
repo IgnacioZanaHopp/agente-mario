@@ -8,7 +8,17 @@ from gym import spaces
 from gym_super_mario_bros.actions import SIMPLE_MOVEMENT
 from nes_py.wrappers import JoypadSpace
 
-from config import ENV_NAME, FRAME_SIZE, FRAME_SKIP, FRAME_STACK
+from config import (
+    DEATH_PENALTY,
+    ENV_NAME,
+    FRAME_SIZE,
+    FRAME_SKIP,
+    FRAME_STACK,
+    LONG_STAGNATION_PENALTY,
+    STAGNATION_LIMIT,
+    STAGNATION_PENALTY,
+    X_POSITION_REWARD_SCALE,
+)
 
 
 class MarioPreprocessWrapper(gym.Wrapper):
@@ -28,6 +38,8 @@ class MarioPreprocessWrapper(gym.Wrapper):
         self.frame_skip = frame_skip
         self.render_enabled = render
         self.frames = deque(maxlen=frame_stack)
+        self.prev_x_pos = None
+        self.stagnation_steps = 0
 
         self.observation_space = spaces.Box(
             low=0.0,
@@ -43,6 +55,10 @@ class MarioPreprocessWrapper(gym.Wrapper):
         self.frames.clear()
         for _ in range(self.frame_stack):
             self.frames.append(processed)
+
+        # Reinicia el estado usado por reward shaping en cada episodio.
+        self.prev_x_pos = None
+        self.stagnation_steps = 0
 
         return self._get_stacked_state()
 
@@ -63,10 +79,46 @@ class MarioPreprocessWrapper(gym.Wrapper):
             if done:
                 break
 
+        shaped_reward = self._shape_reward(total_reward, done, info)
         processed = self._preprocess_frame(state)
         self.frames.append(processed)
 
-        return self._get_stacked_state(), total_reward, done, info
+        # Conserva informacion util para analisis sin cambiar el contrato del CSV.
+        info["raw_reward"] = total_reward
+        info["shaped_reward"] = shaped_reward
+
+        return self._get_stacked_state(), shaped_reward, done, info
+
+    def _shape_reward(self, raw_reward, done, info):
+        current_x = int(info.get("x_pos", 0))
+
+        if self.prev_x_pos is None:
+            x_delta = 0
+        else:
+            x_delta = current_x - self.prev_x_pos
+
+        self.prev_x_pos = current_x
+        info["x_delta"] = x_delta
+
+        # Senal principal: premiar avance real en x_position, no el reward crudo.
+        shaped_reward = X_POSITION_REWARD_SCALE * float(x_delta)
+
+        # Penaliza acciones que no producen avance para evitar politicas estaticas.
+        if x_delta <= 0:
+            self.stagnation_steps += 1
+            shaped_reward += STAGNATION_PENALTY
+        else:
+            self.stagnation_steps = 0
+
+        # Penalizacion adicional si el agente queda mucho tiempo sin avanzar.
+        if self.stagnation_steps >= STAGNATION_LIMIT:
+            shaped_reward += LONG_STAGNATION_PENALTY
+
+        # Morir debe ser claramente peor que cortar una trayectoria prometedora.
+        if done and not info.get("flag_get", False):
+            shaped_reward += DEATH_PENALTY
+
+        return shaped_reward
 
     def _preprocess_frame(self, frame):
         gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
