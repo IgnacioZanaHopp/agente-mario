@@ -2,6 +2,7 @@ import argparse
 import csv
 import os
 import random
+import time
 
 import numpy as np
 import torch
@@ -18,6 +19,10 @@ from config import (
 )
 from environment import make_mario_env
 from fsm_agent import FSMAgent
+
+
+SUCCESS_BATCH_FRACTION = 0.20
+SUCCESS_OVERSAMPLE_COPIES = 8
 
 
 def set_seed(seed, env=None):
@@ -44,10 +49,143 @@ def build_metrics_path(output_dir, agent_name, seed, episodes):
     return os.path.join(output_dir, filename)
 
 
+def format_duration(seconds):
+    total_seconds = int(seconds)
+    hours = total_seconds // 3600
+    minutes = (total_seconds % 3600) // 60
+    seconds = total_seconds % 60
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
+class SuccessReplaySampler:
+    """
+    Mezcla muestras exitosas dentro del batch normal sin cambiar DQNAgent.
+
+    El agente sigue llamando a replay_buffer.sample(batch_size), pero este
+    wrapper inyecta un porcentaje fijo desde success_buffer cuando ya existe
+    al menos una trayectoria completada.
+    """
+
+    def __init__(self, replay_buffer, success_fraction=SUCCESS_BATCH_FRACTION):
+        self.replay_buffer = replay_buffer
+        self.original_sample = replay_buffer.sample
+        self.success_fraction = success_fraction
+        self.success_buffer = []
+        self.success_transitions = []
+        self.success_transition_episode_by_key = {}
+        self.success_episode_reuse_counts = {}
+        self.success_sample_reuse_count = 0
+        self.success_batches_with_success_count = 0
+        self.last_batch_success_samples = 0
+
+    def install(self):
+        self.replay_buffer.sample = self.sample
+
+    def add_success_episode(self, episode, transitions):
+        if not transitions:
+            return 0
+
+        stored_transitions = list(transitions)
+        self.success_buffer.append({
+            "episode": episode,
+            "transitions": stored_transitions,
+        })
+        self.success_episode_reuse_counts.setdefault(episode, 0)
+        self.success_transitions.extend(
+            (episode, transition) for transition in stored_transitions
+        )
+        for transition in stored_transitions:
+            self.success_transition_episode_by_key[
+                self._transition_key(transition)
+            ] = episode
+        return len(stored_transitions)
+
+    def oversample_into_replay(self, transitions, copies=SUCCESS_OVERSAMPLE_COPIES):
+        inserted = 0
+        for _ in range(copies):
+            for state, action, reward, next_state, done in transitions:
+                self.replay_buffer.push(state, action, reward, next_state, done)
+                inserted += 1
+        return inserted
+
+    def sample(self, batch_size):
+        success_count = self._success_sample_count(batch_size)
+        if success_count == 0:
+            self.last_batch_success_samples = 0
+            return self.original_sample(batch_size)
+
+        main_count = batch_size - success_count
+        main_batch = []
+        if main_count > 0:
+            main_batch = random.sample(self.replay_buffer.buffer, main_count)
+
+        main_success_count = self._count_main_replay_successes(main_batch)
+
+        success_choices = random.choices(self.success_transitions, k=success_count)
+        success_batch = []
+        for episode, transition in success_choices:
+            self.success_episode_reuse_counts[episode] += 1
+            success_batch.append(transition)
+
+        batch = main_batch + success_batch
+        random.shuffle(batch)
+
+        batch_success_count = success_count + main_success_count
+        self.last_batch_success_samples = batch_success_count
+        self.success_sample_reuse_count += batch_success_count
+        if batch_success_count > 0:
+            self.success_batches_with_success_count += 1
+
+        return self._to_tensors(batch)
+
+    def _success_sample_count(self, batch_size):
+        if not self.success_transitions:
+            return 0
+
+        success_count = int(round(batch_size * self.success_fraction))
+        success_count = max(1, success_count)
+        return min(batch_size, success_count)
+
+    def _to_tensors(self, batch):
+        states, actions, rewards, next_states, dones = zip(*batch)
+
+        return (
+            torch.tensor(np.array(states), dtype=torch.float32),
+            torch.tensor(actions, dtype=torch.long),
+            torch.tensor(rewards, dtype=torch.float32),
+            torch.tensor(np.array(next_states), dtype=torch.float32),
+            torch.tensor(dones, dtype=torch.float32),
+        )
+
+    def _count_main_replay_successes(self, transitions):
+        count = 0
+        for transition in transitions:
+            episode = self.success_transition_episode_by_key.get(
+                self._transition_key(transition)
+            )
+            if episode is not None:
+                self.success_episode_reuse_counts[episode] += 1
+                count += 1
+        return count
+
+    def _transition_key(self, transition):
+        state, action, reward, next_state, done = transition
+        return (id(state), action, float(reward), id(next_state), bool(done))
+
+    def latest_success_episode(self):
+        if not self.success_buffer:
+            return 0
+        return self.success_buffer[-1]["episode"]
+
+    def reuse_count_for_episode(self, episode):
+        return self.success_episode_reuse_counts.get(episode, 0)
+
+
 def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
           output_dir=RESULTS_DIR):
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs(MODELS_DIR, exist_ok=True)
+    training_start_time = time.perf_counter()
 
     env = make_mario_env(render=render)
     set_seed(seed, env)
@@ -58,8 +196,11 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
             state_shape=env.observation_space.shape,
             num_actions=env.action_space.n,
         )
+        success_sampler = SuccessReplaySampler(agent.replay_buffer)
+        success_sampler.install()
     else:
         agent = FSMAgent()
+        success_sampler = None
 
     global_env_steps = 0
 
@@ -80,15 +221,36 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
             "death_position",
             "avg_x_delta_last_50_steps",
             "epsilon",
+            "batch_included_success",
+            "success_batches_in_episode",
+            "success_samples_reused_episode",
+            "success_samples_reused_total",
+            "success_buffer_episodes",
+            "success_buffer_transitions",
+            "last_success_episode",
+            "last_success_episode_reuse_count",
+            "success_oversampled_transitions",
+            "episode_duration_seconds",
+            "elapsed_training_time_seconds",
         ])
 
         for episode in range(1, episodes + 1):
+            episode_start_time = time.perf_counter()
             state = env.reset()
             total_shaped_reward = 0.0
             total_raw_reward = 0.0
             steps = 0
             done = False
             info = {}
+            episode_transitions = []
+            success_reuse_before = 0
+            success_batches_before = 0
+
+            if agent_name == "dqn":
+                success_reuse_before = success_sampler.success_sample_reuse_count
+                success_batches_before = (
+                    success_sampler.success_batches_with_success_count
+                )
 
             while not done and steps < MAX_STEPS_PER_EPISODE:
                 if agent_name == "dqn":
@@ -99,7 +261,9 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
                 next_state, reward, done, info = env.step(action)
 
                 if agent_name == "dqn":
-                    agent.store_transition(state, action, reward, next_state, done)
+                    transition = (state, action, reward, next_state, done)
+                    agent.store_transition(*transition)
+                    episode_transitions.append(transition)
                     global_env_steps += 1
 
                     # Entrena con menor frecuencia para bajar correlacion entre
@@ -124,12 +288,57 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
             avg_x_delta_last_50_steps = float(
                 info.get("avg_x_delta_last_50_steps", 0.0)
             )
+            episode_end_time = time.perf_counter()
+            episode_duration_seconds = episode_end_time - episode_start_time
+            elapsed_training_time_seconds = episode_end_time - training_start_time
+            success_oversampled_transitions = 0
+
+            if agent_name == "dqn" and completed:
+                saved_success_transitions = success_sampler.add_success_episode(
+                    episode,
+                    episode_transitions,
+                )
+                success_oversampled_transitions = (
+                    success_sampler.oversample_into_replay(episode_transitions)
+                )
+                print(
+                    f"Trayectoria exitosa guardada | episodio={episode} | "
+                    f"transiciones={saved_success_transitions} | "
+                    f"reinserciones={success_oversampled_transitions}"
+                )
 
             if agent_name == "dqn":
                 agent.decay_epsilon()
                 epsilon = round(agent.epsilon, 4)
+                success_samples_reused_episode = (
+                    success_sampler.success_sample_reuse_count
+                    - success_reuse_before
+                )
+                success_batches_in_episode = (
+                    success_sampler.success_batches_with_success_count
+                    - success_batches_before
+                )
+                batch_included_success = int(success_batches_in_episode > 0)
+                success_buffer_episodes = len(success_sampler.success_buffer)
+                success_buffer_transitions = len(success_sampler.success_transitions)
+                last_success_episode = success_sampler.latest_success_episode()
+                last_success_episode_reuse_count = (
+                    success_sampler.reuse_count_for_episode(last_success_episode)
+                )
             else:
                 epsilon = 0.0
+                batch_included_success = 0
+                success_batches_in_episode = 0
+                success_samples_reused_episode = 0
+                success_buffer_episodes = 0
+                success_buffer_transitions = 0
+                last_success_episode = 0
+                last_success_episode_reuse_count = 0
+
+            if agent_name != "dqn":
+                success_reused_total = 0
+            else:
+                success_reused_total = success_sampler.success_sample_reuse_count
 
             writer.writerow([
                 episode,
@@ -146,6 +355,17 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
                 death_position,
                 round(avg_x_delta_last_50_steps, 3),
                 epsilon,
+                batch_included_success,
+                success_batches_in_episode,
+                success_samples_reused_episode,
+                success_reused_total,
+                success_buffer_episodes,
+                success_buffer_transitions,
+                last_success_episode,
+                last_success_episode_reuse_count,
+                success_oversampled_transitions,
+                round(episode_duration_seconds, 3),
+                round(elapsed_training_time_seconds, 3),
             ])
             file.flush()
 
@@ -154,7 +374,12 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
                 f"reward={total_shaped_reward:.2f} | raw={total_raw_reward:.2f} | "
                 f"pasos={steps} | x={x_pos} | max_x={max_x_pos} | "
                 f"avg_dx50={avg_x_delta_last_50_steps:.2f} | "
-                f"completado={completed} | murio={died} | epsilon={epsilon:.4f}"
+                f"completado={completed} | murio={died} | epsilon={epsilon:.4f} | "
+                f"success_batches={success_batches_in_episode} | "
+                f"success_reuse_ep={success_samples_reused_episode} | "
+                f"success_buffer={success_buffer_episodes}/{success_buffer_transitions} | "
+                f"tiempo_ep={episode_duration_seconds:.2f}s | "
+                f"tiempo_total={format_duration(elapsed_training_time_seconds)}"
             )
 
             if agent_name == "dqn" and episode % 10 == 0:
@@ -167,6 +392,12 @@ def train(episodes=EPISODES, render=False, seed=None, agent_name="dqn",
         print("Ejecucion FSM terminada. No se guarda modelo.")
 
     env.close()
+    total_training_time_seconds = time.perf_counter() - training_start_time
+    print(
+        "Tiempo total de entrenamiento: "
+        f"{format_duration(total_training_time_seconds)} "
+        f"({total_training_time_seconds:.2f}s)"
+    )
     print(f"Metricas guardadas en {metrics_path}")
 
 
