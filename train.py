@@ -20,6 +20,7 @@ from config import (
     CHECKPOINT_MAX_STAGNATION_STEPS,
     CHECKPOINT_MIN_X_POS,
     CHECKPOINT_REPLAY_MAX_EPISODES,
+    COMPLETED_MODEL_TEMPLATE,
     DEVICE,
     DEFAULT_SEED,
     EPISODES,
@@ -414,7 +415,7 @@ def maybe_save_best_models(
         best_metrics["max_x_pos"] = max_x_pos
         agent.save(BEST_MAX_X_MODEL_FILE)
         print(
-            f"Nuevo best max_x | episodio={episode} | "
+            f"Checkpoint best max_x | episodio={episode} | "
             f"max_x={max_x_pos} | archivo={BEST_MAX_X_MODEL_FILE}"
         )
 
@@ -426,13 +427,22 @@ def maybe_save_best_models(
             f"reward={total_shaped_reward:.2f} | archivo={BEST_REWARD_MODEL_FILE}"
         )
 
-    if completed and total_shaped_reward > best_metrics["completed_reward"]:
-        best_metrics["completed_reward"] = total_shaped_reward
-        agent.save(BEST_COMPLETED_MODEL_FILE)
+    if completed:
+        completed_checkpoint_path = COMPLETED_MODEL_TEMPLATE.format(episode=episode)
+        agent.save(completed_checkpoint_path)
         print(
-            f"Nuevo best completed | episodio={episode} | "
-            f"reward={total_shaped_reward:.2f} | archivo={BEST_COMPLETED_MODEL_FILE}"
+            f"Checkpoint completed | episodio={episode} | "
+            f"archivo={completed_checkpoint_path}"
         )
+
+        if total_shaped_reward > best_metrics["completed_reward"]:
+            best_metrics["completed_reward"] = total_shaped_reward
+            agent.save(BEST_COMPLETED_MODEL_FILE)
+            print(
+                f"Nuevo best completed | episodio={episode} | "
+                f"reward={total_shaped_reward:.2f} | "
+                f"archivo={BEST_COMPLETED_MODEL_FILE}"
+            )
 
 
 def train(
@@ -567,7 +577,7 @@ def train(
 
             completed = int(info.get("flag_get", False))
             died = int(info.get("died", False))
-            x_pos = int(info.get("x_pos", 0))
+            x_pos = int(info.get("x_pos", info.get("x_position", 0)))
             max_x_pos = int(info.get("max_x_pos", x_pos))
             survival_time = int(info.get("survival_time", steps))
             death_position = int(info.get("death_position", 0))

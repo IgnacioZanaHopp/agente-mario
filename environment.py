@@ -192,6 +192,7 @@ class MarioPreprocessWrapper(gym.Wrapper):
         info["advanced_death_penalty"] = advanced_death_penalty
         info["stagnation_steps"] = self.stagnation_steps
         info["recent_avg_x_delta"] = recent_avg_x_delta
+        info["x_position"] = current_x
         info["max_x_pos"] = self.max_x_pos
         if self.x_delta_log_window:
             info["avg_x_delta_last_50_steps"] = float(

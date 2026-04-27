@@ -1,7 +1,7 @@
 import torch
 
 
-TRAINING_VERSION = "v7"
+TRAINING_VERSION = "v8"
 
 # Configuracion general del entorno
 ENV_NAME = "SuperMarioBros-1-1-v0"
@@ -29,11 +29,11 @@ TARGET_UPDATE_FREQ = 8000
 
 # Exploracion epsilon-greedy
 EPSILON_START = 1.0
-EPSILON_MIN = 0.15
+EPSILON_MIN = 0.20
 EPSILON_END = EPSILON_MIN
-EPSILON_DECAY = 0.998
+EPSILON_DECAY = 0.999
 
-# Reward shaping v7: completar y sobrevivir en zonas avanzadas debe dominar
+# Reward shaping v7/v8: completar y sobrevivir en zonas avanzadas debe dominar
 # sobre simplemente maximizar avance horizontal antes de morir.
 X_POSITION_REWARD_SCALE = 0.05
 MILESTONE_REWARDS = (
@@ -63,7 +63,7 @@ STAGNATION_LIMIT = 20
 LONG_STAGNATION_PENALTY = -0.02
 X_DELTA_LOG_WINDOW = 50
 
-# Replay v7
+# Replay v7/v8
 SUCCESS_BATCH_FRACTION = 0.10
 SUCCESS_OVERSAMPLE_COPIES = 8
 CHECKPOINT_BATCH_FRACTION_WITH_SUCCESS = 0.20
@@ -75,18 +75,19 @@ CHECKPOINT_LOW_PROGRESS_MAX_X_POS = 1000
 CHECKPOINT_LOW_PROGRESS_SURVIVAL_STEPS = 700
 CHECKPOINT_MAX_STAGNATION_STEPS = 80
 
-# Guardado de modelos v7
+# Guardado de modelos v8
 MODEL_CHECKPOINT_EVERY = 250
 
 # Archivos de salida
-RESULTS_DIR = "results_v7"
+RESULTS_DIR = "results_v8"
 MODELS_DIR = "models"
-METRICS_FILE = "results_v7/training_metrics.csv"
-MODEL_FILE = "models/dqn_mario_v7_latest.pth"
-BEST_MAX_X_MODEL_FILE = "models/dqn_mario_v7_best_max_x.pth"
-BEST_REWARD_MODEL_FILE = "models/dqn_mario_v7_best_reward.pth"
-BEST_COMPLETED_MODEL_FILE = "models/dqn_mario_v7_best_completed.pth"
-PERIODIC_MODEL_TEMPLATE = "models/dqn_mario_v7_episode_{episode}.pth"
+METRICS_FILE = "results_v8/training_metrics.csv"
+MODEL_FILE = "models/dqn_mario_v8_latest.pth"
+BEST_MAX_X_MODEL_FILE = "models/dqn_mario_v8_best_max_x.pth"
+BEST_REWARD_MODEL_FILE = "models/dqn_mario_v8_best_reward.pth"
+BEST_COMPLETED_MODEL_FILE = "models/dqn_mario_v8_best_completed.pth"
+PERIODIC_MODEL_TEMPLATE = "models/dqn_mario_v8_episode_{episode}.pth"
+COMPLETED_MODEL_TEMPLATE = "models/dqn_mario_v8_completed_episode_{episode}.pth"
 
 # Dispositivo: usa CUDA si esta disponible, si no CPU.
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
