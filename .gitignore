@@ -2,4 +2,8 @@
 __pycache__/
 *.pyc
 .DS_Store
+models/.DS_Store
+__pycache__/
+.venv/
 models/
+results_v7/
