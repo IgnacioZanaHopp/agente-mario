@@ -830,13 +830,14 @@ if __name__ == "__main__":
     parser.add_argument("--render", action="store_true")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--agent", choices=["dqn", "fsm"], default="dqn")
-    parser.add_argument("--output", default=RESULTS_DIR)
+    parser.add_argument("--output", type=str, default="results_v8")
     parser.add_argument(
         "--require_cuda",
         action="store_true",
         default=REQUIRE_CUDA_BY_DEFAULT,
     )
     args = parser.parse_args()
+    os.makedirs(args.output, exist_ok=True)
 
     train(
         episodes=args.episodes,
