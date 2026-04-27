@@ -1,4 +1,17 @@
+import os
+
 import torch
+
+
+def _env_float(name, default):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return float(value)
+
+
+def _env_str(name, default):
+    return os.getenv(name, default)
 
 
 TRAINING_VERSION = "v8"
@@ -29,13 +42,13 @@ TARGET_UPDATE_FREQ = 8000
 
 # Exploracion epsilon-greedy
 EPSILON_START = 1.0
-EPSILON_MIN = 0.20
+EPSILON_MIN = _env_float("DQN_EPSILON_MIN", 0.20)
 EPSILON_END = EPSILON_MIN
-EPSILON_DECAY = 0.999
+EPSILON_DECAY = _env_float("DQN_EPSILON_DECAY", 0.999)
 
 # Reward shaping v7/v8: completar y sobrevivir en zonas avanzadas debe dominar
 # sobre simplemente maximizar avance horizontal antes de morir.
-X_POSITION_REWARD_SCALE = 0.05
+X_POSITION_REWARD_SCALE = _env_float("DQN_X_POSITION_REWARD_SCALE", 0.05)
 MILESTONE_REWARDS = (
     (500, 25.0),
     (1000, 50.0),
@@ -51,7 +64,7 @@ LEVEL_COMPLETE_REWARD = 3000.0
 SURVIVAL_REWARD = 0.03
 SURVIVAL_PROGRESS_WINDOW = 20
 SURVIVAL_PROGRESS_MIN_DELTA = 3
-DEATH_PENALTY = -50.0
+DEATH_PENALTY = _env_float("DQN_DEATH_PENALTY", -50.0)
 ADVANCED_DEATH_PENALTIES = (
     (1000, -100.0),
     (1500, -200.0),
@@ -79,15 +92,24 @@ CHECKPOINT_MAX_STAGNATION_STEPS = 80
 MODEL_CHECKPOINT_EVERY = 250
 
 # Archivos de salida
-RESULTS_DIR = "results_v8"
-MODELS_DIR = "models"
-METRICS_FILE = "results_v8/training_metrics.csv"
-MODEL_FILE = "models/dqn_mario_v8_latest.pth"
-BEST_MAX_X_MODEL_FILE = "models/dqn_mario_v8_best_max_x.pth"
-BEST_REWARD_MODEL_FILE = "models/dqn_mario_v8_best_reward.pth"
-BEST_COMPLETED_MODEL_FILE = "models/dqn_mario_v8_best_completed.pth"
-PERIODIC_MODEL_TEMPLATE = "models/dqn_mario_v8_episode_{episode}.pth"
-COMPLETED_MODEL_TEMPLATE = "models/dqn_mario_v8_completed_episode_{episode}.pth"
+RESULTS_DIR = _env_str("DQN_RESULTS_DIR", "results_v8")
+MODELS_DIR = _env_str("DQN_MODELS_DIR", "models")
+METRICS_FILE = os.path.join(RESULTS_DIR, "training_metrics.csv")
+MODEL_FILE = os.path.join(MODELS_DIR, "dqn_mario_v8_latest.pth")
+BEST_MAX_X_MODEL_FILE = os.path.join(MODELS_DIR, "dqn_mario_v8_best_max_x.pth")
+BEST_REWARD_MODEL_FILE = os.path.join(MODELS_DIR, "dqn_mario_v8_best_reward.pth")
+BEST_COMPLETED_MODEL_FILE = os.path.join(
+    MODELS_DIR,
+    "dqn_mario_v8_best_completed.pth",
+)
+PERIODIC_MODEL_TEMPLATE = os.path.join(
+    MODELS_DIR,
+    "dqn_mario_v8_episode_{episode}.pth",
+)
+COMPLETED_MODEL_TEMPLATE = os.path.join(
+    MODELS_DIR,
+    "dqn_mario_v8_completed_episode_{episode}.pth",
+)
 
 # Dispositivo: usa CUDA si esta disponible, si no CPU.
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
