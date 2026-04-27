@@ -140,7 +140,7 @@ class MarioPreprocessWrapper(gym.Wrapper):
         # Senal principal: avanzar siempre es positivo. Solo se recorta el
         # retroceso para no castigar saltos o scroll con ruido de x_pos.
         positive_x_delta = max(0, x_delta)
-        shaped_reward = X_POSITION_REWARD_SCALE * float(positive_x_delta)
+        shaped_reward = (X_POSITION_REWARD_SCALE * 1.5) * float(positive_x_delta)
         shaped_reward += milestone_reward
 
         # Supervivencia real: solo se premia cuando el agente sigue avanzando.
