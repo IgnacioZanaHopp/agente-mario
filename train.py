@@ -445,6 +445,15 @@ def maybe_save_best_models(
             )
 
 
+def print_episode_block_summary(start_episode, end_episode, deaths, completions,
+                                completed_episodes):
+    print(f"===== RESUMEN EPISODIOS {start_episode}-{end_episode} =====")
+    print(f"Muertes: {deaths}")
+    print(f"Completados: {completions}")
+    print(f"Episodios completados: {completed_episodes}")
+    print("====================================")
+
+
 def train(
     episodes=EPISODES,
     render=False,
@@ -483,6 +492,10 @@ def train(
         "shaped_reward": float("-inf"),
         "completed_reward": float("-inf"),
     }
+    block_start_episode = 1
+    block_deaths = 0
+    block_completions = 0
+    block_completed_episodes = []
 
     with open(metrics_path, mode="w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
@@ -577,6 +590,11 @@ def train(
 
             completed = int(info.get("flag_get", False))
             died = int(info.get("died", False))
+            block_deaths += died
+            block_completions += completed
+            if completed:
+                block_completed_episodes.append(episode)
+
             x_pos = int(info.get("x_pos", info.get("x_position", 0)))
             max_x_pos = int(info.get("max_x_pos", x_pos))
             survival_time = int(info.get("survival_time", steps))
@@ -767,6 +785,28 @@ def train(
             if agent_name == "dqn" and episode % 10 == 0:
                 print_cuda_episode_diagnostics(agent, episode)
                 agent.save(MODEL_FILE)
+
+            if episode % 1000 == 0:
+                print_episode_block_summary(
+                    block_start_episode,
+                    episode,
+                    block_deaths,
+                    block_completions,
+                    block_completed_episodes,
+                )
+                block_start_episode = episode + 1
+                block_deaths = 0
+                block_completions = 0
+                block_completed_episodes = []
+
+        if block_start_episode <= episodes:
+            print_episode_block_summary(
+                block_start_episode,
+                episodes,
+                block_deaths,
+                block_completions,
+                block_completed_episodes,
+            )
 
     if agent_name == "dqn":
         agent.save(MODEL_FILE)
