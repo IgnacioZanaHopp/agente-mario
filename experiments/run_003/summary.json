@@ -1,0 +1,29 @@
+{
+  "agent_state": "completa_nivel",
+  "best_max_x_pos": 3161.0,
+  "completion_rate": 0.0005,
+  "completions": 3,
+  "config_path": "experiments\\run_003\\config.json",
+  "death_rate": 0.9995,
+  "deaths": 5997,
+  "episodes": 6000,
+  "experiment": {
+    "DEATH_PENALTY": -80.0,
+    "EPSILON_DECAY": 0.9995,
+    "EPSILON_MIN": 0.1,
+    "X_POSITION_REWARD_SCALE": 0.05,
+    "name": "stronger_death_penalty"
+  },
+  "final_epsilon": 0.1,
+  "finished_at": "2026-04-28T05:31:39.765360+00:00",
+  "log_path": "experiments\\run_003\\console.log",
+  "max_x_pos_mean_last_30_percent": 745.15,
+  "metrics_csv": "experiments\\run_003\\dqn_seed42_episodes6000.csv",
+  "name": "stronger_death_penalty",
+  "returncode": 0,
+  "reward_mean": -254.95061166666756,
+  "reward_mean_last_30_percent": -143.94345555555557,
+  "run_id": "run_003",
+  "started_at": "2026-04-28T00:56:54.576008+00:00",
+  "status": "completed"
+}

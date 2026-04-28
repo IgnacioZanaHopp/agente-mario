@@ -1,0 +1,41 @@
+{
+  "command": [
+    "python",
+    "train.py",
+    "--episodes",
+    "6000",
+    "--seed",
+    "42",
+    "--require_cuda",
+    "--output",
+    "experiments\\run_003"
+  ],
+  "env_overrides": {
+    "DQN_DEATH_PENALTY": "-80.0",
+    "DQN_EPSILON_DECAY": "0.9995",
+    "DQN_EPSILON_MIN": "0.1",
+    "DQN_MODELS_DIR": "experiments\\run_003\\models",
+    "DQN_RESULTS_DIR": "experiments\\run_003",
+    "DQN_X_POSITION_REWARD_SCALE": "0.05",
+    "PYTHONUNBUFFERED": "1"
+  },
+  "episodes": 6000,
+  "experiment": {
+    "DEATH_PENALTY": -80.0,
+    "EPSILON_DECAY": 0.9995,
+    "EPSILON_MIN": 0.1,
+    "X_POSITION_REWARD_SCALE": 0.05,
+    "name": "stronger_death_penalty"
+  },
+  "git": {
+    "commit": "e276e0c78234041954ec9096cb8e4f2e07d495d8",
+    "status_short": "?? auto_experiment_output.log\n?? experiments/\n?? results_v8/dqn_seed42_episodes6000.csv\n?? results_v9/"
+  },
+  "name": "stronger_death_penalty",
+  "project_root": ".",
+  "require_cuda": true,
+  "run_dir": "experiments\\run_003",
+  "run_id": "run_003",
+  "seed": 42,
+  "started_at": "2026-04-28T00:56:54.576008+00:00"
+}
