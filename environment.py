@@ -114,6 +114,7 @@ class MarioPreprocessWrapper(gym.Wrapper):
     def _shape_reward(self, raw_reward, done, info):
         current_x = int(info.get("x_pos", 0))
         completed = bool(info.get("flag_get", False))
+        died = bool(done and not completed)
 
         if self.prev_x_pos is None:
             x_delta = 0
@@ -137,10 +138,11 @@ class MarioPreprocessWrapper(gym.Wrapper):
                 milestone_reward += reward
                 self.claimed_milestones.add(milestone_x)
 
-        # Senal principal: avanzar siempre es positivo. Solo se recorta el
-        # retroceso para no castigar saltos o scroll con ruido de x_pos.
+        # Senal principal v10: avanzar solo se premia si no termina en muerte.
         positive_x_delta = max(0, x_delta)
-        shaped_reward = (X_POSITION_REWARD_SCALE * 1.5) * float(positive_x_delta)
+        shaped_reward = 0.0
+        if not died:
+            shaped_reward += X_POSITION_REWARD_SCALE * float(positive_x_delta)
         shaped_reward += milestone_reward
 
         # Supervivencia real: solo se premia cuando el agente sigue avanzando.
@@ -178,11 +180,13 @@ class MarioPreprocessWrapper(gym.Wrapper):
             shaped_reward += completion_reward
 
         # Morir lejos del inicio debe ser mucho peor que sobrevivir y completar.
-        if done and not completed:
+        if died:
             shaped_reward += DEATH_PENALTY
+            max_level_x = 3161.0
+            advanced_death_penalty = -(current_x / max_level_x) * 1000.0
             for threshold, penalty in ADVANCED_DEATH_PENALTIES:
                 if self.max_x_pos >= threshold:
-                    advanced_death_penalty = penalty
+                    advanced_death_penalty += penalty
             shaped_reward += advanced_death_penalty
 
         info["milestone_reward"] = milestone_reward
