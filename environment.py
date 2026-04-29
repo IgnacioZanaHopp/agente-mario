@@ -5,7 +5,7 @@ import gym
 import gym_super_mario_bros
 import numpy as np
 from gym import spaces
-from gym_super_mario_bros.actions import SIMPLE_MOVEMENT
+from gym_super_mario_bros.actions import RIGHT_ONLY
 from nes_py.wrappers import JoypadSpace
 
 from config import (
@@ -190,6 +190,6 @@ def make_mario_env(render=False):
     render=True muestra la ventana del emulador.
     """
     env = gym_super_mario_bros.make(ENV_NAME)
-    env = JoypadSpace(env, SIMPLE_MOVEMENT)
+    env = JoypadSpace(env, RIGHT_ONLY)
     env = MarioPreprocessWrapper(env, render=render)
     return env
