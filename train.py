@@ -3,6 +3,7 @@ import csv
 import os
 import random
 import time
+from collections import deque
 
 import numpy as np
 import torch
@@ -12,18 +13,16 @@ from config import (
     BEST_COMPLETED_MODEL_FILE,
     BEST_MAX_X_MODEL_FILE,
     BEST_REWARD_MODEL_FILE,
-    CHECKPOINT_BATCH_FRACTION_WITH_SUCCESS,
-    CHECKPOINT_BATCH_FRACTION_WITHOUT_SUCCESS,
-    CHECKPOINT_HIGH_X_POS,
-    CHECKPOINT_LOW_PROGRESS_MAX_X_POS,
-    CHECKPOINT_LOW_PROGRESS_SURVIVAL_STEPS,
-    CHECKPOINT_MAX_STAGNATION_STEPS,
-    CHECKPOINT_MIN_X_POS,
-    CHECKPOINT_REPLAY_MAX_EPISODES,
     COMPLETED_MODEL_TEMPLATE,
+    CURRICULUM_ENABLED,
+    CURRICULUM_PHASE1_X_TARGET,
+    CURRICULUM_SWITCH_AVG_MAX_X,
     DEVICE,
     DEFAULT_SEED,
+    DEFAULT_SEEDS,
     EPISODES,
+    EVALUATION_EPISODES,
+    EVALUATION_EVERY,
     MAX_STEPS_PER_EPISODE,
     MIN_REPLAY_SIZE,
     MODEL_FILE,
@@ -32,8 +31,10 @@ from config import (
     PERIODIC_MODEL_TEMPLATE,
     REQUIRE_CUDA_BY_DEFAULT,
     RESULTS_DIR,
-    SUCCESS_BATCH_FRACTION,
-    SUCCESS_OVERSAMPLE_COPIES,
+    ROLLING_METRICS_WINDOW,
+    SUCCESS_LAST_TRANSITION_BOOST,
+    SUCCESS_REPLAY_MAX_RATIO,
+    SUCCESS_REPLAY_REPEAT,
     TRAIN_EVERY,
     TRAINING_VERSION,
 )
@@ -48,14 +49,19 @@ def set_seed(seed, env=None):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
 
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
 
     if env is not None:
-        env.seed(seed)
+        if hasattr(env, "seed"):
+            env.seed(seed)
         if hasattr(env.action_space, "seed"):
             env.action_space.seed(seed)
+        if hasattr(env.observation_space, "seed"):
+            env.observation_space.seed(seed)
 
 
 def build_metrics_path(output_dir, agent_name, seed, episodes):
@@ -63,6 +69,50 @@ def build_metrics_path(output_dir, agent_name, seed, episodes):
     seed_text = str(seed) if seed is not None else "none"
     filename = f"{agent_name}_seed{seed_text}_episodes{episodes}.csv"
     return os.path.join(output_dir, filename)
+
+
+def build_evaluation_path(output_dir, agent_name, seed, episodes):
+    os.makedirs(output_dir, exist_ok=True)
+    seed_text = str(seed) if seed is not None else "none"
+    filename = f"{agent_name}_seed{seed_text}_episodes{episodes}_eval.csv"
+    return os.path.join(output_dir, filename)
+
+
+def parse_seed_list(seed_text):
+    if not seed_text:
+        return list(DEFAULT_SEEDS)
+    return [int(seed.strip()) for seed in seed_text.split(",") if seed.strip()]
+
+
+def rolling_mean(values):
+    return sum(values) / len(values) if values else 0.0
+
+
+def remaining_success_insertions(replay_buffer, max_ratio=SUCCESS_REPLAY_MAX_RATIO):
+    stats = replay_buffer.success_stats()
+    total = stats["total_transitions"]
+    success = stats["success_transitions"]
+
+    if total <= 0:
+        return 0
+
+    if total >= replay_buffer.capacity:
+        return max(0, int(replay_buffer.capacity * max_ratio) - success)
+
+    allowed = ((max_ratio * total) - success) / (1.0 - max_ratio)
+    return max(0, int(allowed))
+
+
+def success_replay_repeat(replay_buffer, transition_count):
+    if transition_count <= 0:
+        return 0
+
+    stats = replay_buffer.success_stats()
+    if stats["success_ratio"] >= SUCCESS_REPLAY_MAX_RATIO:
+        return 0
+
+    allowed_insertions = remaining_success_insertions(replay_buffer)
+    return min(SUCCESS_REPLAY_REPEAT, allowed_insertions // transition_count)
 
 
 def format_duration(seconds):
@@ -136,273 +186,6 @@ def print_cuda_episode_diagnostics(agent, episode):
         )
 
 
-class SuccessReplaySampler:
-    """
-    Mezcla replay normal, checkpoint replay y success replay sin cambiar DQNAgent.
-
-    El agente sigue llamando a replay_buffer.sample(batch_size). Este wrapper
-    decide si una parte del batch viene de trayectorias prometedoras o exitosas.
-    """
-
-    def __init__(
-        self,
-        replay_buffer,
-        success_fraction=SUCCESS_BATCH_FRACTION,
-        checkpoint_fraction_with_success=CHECKPOINT_BATCH_FRACTION_WITH_SUCCESS,
-        checkpoint_fraction_without_success=(
-            CHECKPOINT_BATCH_FRACTION_WITHOUT_SUCCESS
-        ),
-        max_checkpoint_episodes=CHECKPOINT_REPLAY_MAX_EPISODES,
-    ):
-        self.replay_buffer = replay_buffer
-        self.original_sample = replay_buffer.sample
-        self.success_fraction = success_fraction
-        self.checkpoint_fraction_with_success = checkpoint_fraction_with_success
-        self.checkpoint_fraction_without_success = (
-            checkpoint_fraction_without_success
-        )
-        self.max_checkpoint_episodes = max_checkpoint_episodes
-
-        self.success_buffer = []
-        self.success_transitions = []
-        self.success_transition_episode_by_key = {}
-        self.success_episode_reuse_counts = {}
-        self.success_sample_reuse_count = 0
-        self.success_batches_with_success_count = 0
-        self.last_batch_success_samples = 0
-
-        self.checkpoint_replay_buffer = []
-        self.checkpoint_transitions = []
-        self.checkpoint_transition_episode_by_key = {}
-        self.checkpoint_episode_reuse_counts = {}
-        self.checkpoint_sample_reuse_count = 0
-        self.checkpoint_batches_with_checkpoint_count = 0
-        self.last_batch_checkpoint_samples = 0
-
-    def install(self):
-        self.replay_buffer.sample = self.sample
-
-    def add_success_episode(self, episode, transitions):
-        if not transitions:
-            return 0
-
-        stored_transitions = list(transitions)
-        self.success_buffer.append({
-            "episode": episode,
-            "transitions": stored_transitions,
-        })
-        self.success_episode_reuse_counts.setdefault(episode, 0)
-        self.success_transitions.extend(
-            (episode, transition) for transition in stored_transitions
-        )
-        for transition in stored_transitions:
-            self.success_transition_episode_by_key[
-                self._transition_key(transition)
-            ] = episode
-        return len(stored_transitions)
-
-    def add_checkpoint_episode(self, episode, transitions, max_x_pos):
-        if not transitions:
-            return 0
-
-        self.checkpoint_replay_buffer.append({
-            "episode": episode,
-            "max_x_pos": max_x_pos,
-            "transitions": list(transitions),
-        })
-        self.checkpoint_episode_reuse_counts.setdefault(episode, 0)
-
-        while len(self.checkpoint_replay_buffer) > self.max_checkpoint_episodes:
-            self.checkpoint_replay_buffer.pop(0)
-
-        self._rebuild_checkpoint_index()
-        return len(transitions)
-
-    def oversample_into_replay(self, transitions, copies=SUCCESS_OVERSAMPLE_COPIES):
-        inserted = 0
-        for _ in range(copies):
-            for state, action, reward, next_state, done in transitions:
-                self.replay_buffer.push(state, action, reward, next_state, done)
-                inserted += 1
-        return inserted
-
-    def sample(self, batch_size):
-        success_count, checkpoint_count = self._priority_sample_counts(batch_size)
-        if success_count == 0 and checkpoint_count == 0:
-            self.last_batch_success_samples = 0
-            self.last_batch_checkpoint_samples = 0
-            return self.original_sample(batch_size)
-
-        main_count = batch_size - success_count - checkpoint_count
-        main_batch = []
-        if main_count > 0:
-            main_batch = random.sample(self.replay_buffer.buffer, main_count)
-
-        main_success_count = self._count_successes_in_main_replay(main_batch)
-        main_checkpoint_count = self._count_checkpoints_in_main_replay(main_batch)
-        success_batch = self._sample_success_transitions(success_count)
-        checkpoint_batch = self._sample_checkpoint_transitions(checkpoint_count)
-
-        batch = main_batch + checkpoint_batch + success_batch
-        random.shuffle(batch)
-
-        batch_success_count = success_count + main_success_count
-        batch_checkpoint_count = checkpoint_count + main_checkpoint_count
-        self.last_batch_success_samples = batch_success_count
-        self.last_batch_checkpoint_samples = batch_checkpoint_count
-        self.success_sample_reuse_count += batch_success_count
-        self.checkpoint_sample_reuse_count += batch_checkpoint_count
-
-        if batch_success_count > 0:
-            self.success_batches_with_success_count += 1
-        if batch_checkpoint_count > 0:
-            self.checkpoint_batches_with_checkpoint_count += 1
-
-        return self._to_tensors(batch)
-
-    def _priority_sample_counts(self, batch_size):
-        success_count = 0
-        checkpoint_count = 0
-
-        if self.success_transitions:
-            success_count = max(1, int(round(batch_size * self.success_fraction)))
-
-        if self.checkpoint_transitions:
-            checkpoint_fraction = self.checkpoint_fraction_without_success
-            if success_count > 0:
-                checkpoint_fraction = self.checkpoint_fraction_with_success
-            checkpoint_count = max(1, int(round(batch_size * checkpoint_fraction)))
-
-        if success_count + checkpoint_count > batch_size:
-            overflow = success_count + checkpoint_count - batch_size
-            checkpoint_reduction = min(checkpoint_count, overflow)
-            checkpoint_count -= checkpoint_reduction
-            overflow -= checkpoint_reduction
-            success_count = max(0, success_count - overflow)
-
-        return success_count, checkpoint_count
-
-    def _sample_success_transitions(self, sample_count):
-        if sample_count <= 0:
-            return []
-
-        choices = random.choices(self.success_transitions, k=sample_count)
-        batch = []
-        for episode, transition in choices:
-            self.success_episode_reuse_counts[episode] += 1
-            batch.append(transition)
-        return batch
-
-    def _sample_checkpoint_transitions(self, sample_count):
-        if sample_count <= 0:
-            return []
-
-        choices = random.choices(self.checkpoint_transitions, k=sample_count)
-        batch = []
-        for episode, _max_x_pos, transition in choices:
-            self.checkpoint_episode_reuse_counts[episode] += 1
-            batch.append(transition)
-        return batch
-
-    def _to_tensors(self, batch):
-        states, actions, rewards, next_states, dones = zip(*batch)
-
-        return (
-            torch.tensor(np.array(states), dtype=torch.float32),
-            torch.tensor(actions, dtype=torch.long),
-            torch.tensor(rewards, dtype=torch.float32),
-            torch.tensor(np.array(next_states), dtype=torch.float32),
-            torch.tensor(dones, dtype=torch.float32),
-        )
-
-    def _count_successes_in_main_replay(self, transitions):
-        count = 0
-        for transition in transitions:
-            episode = self.success_transition_episode_by_key.get(
-                self._transition_key(transition)
-            )
-            if episode is not None:
-                self.success_episode_reuse_counts[episode] += 1
-                count += 1
-        return count
-
-    def _count_checkpoints_in_main_replay(self, transitions):
-        count = 0
-        for transition in transitions:
-            episode = self.checkpoint_transition_episode_by_key.get(
-                self._transition_key(transition)
-            )
-            if episode is not None:
-                self.checkpoint_episode_reuse_counts[episode] += 1
-                count += 1
-        return count
-
-    def _rebuild_checkpoint_index(self):
-        self.checkpoint_transitions = []
-        self.checkpoint_transition_episode_by_key = {}
-
-        for episode_data in self.checkpoint_replay_buffer:
-            episode = episode_data["episode"]
-            max_x_pos = episode_data["max_x_pos"]
-            for transition in episode_data["transitions"]:
-                self.checkpoint_transitions.append(
-                    (episode, max_x_pos, transition)
-                )
-                self.checkpoint_transition_episode_by_key[
-                    self._transition_key(transition)
-                ] = episode
-
-    def _transition_key(self, transition):
-        state, action, reward, next_state, done = transition
-        return (id(state), action, float(reward), id(next_state), bool(done))
-
-    def latest_success_episode(self):
-        if not self.success_buffer:
-            return 0
-        return self.success_buffer[-1]["episode"]
-
-    def reuse_count_for_episode(self, episode):
-        return self.success_episode_reuse_counts.get(episode, 0)
-
-    def latest_checkpoint_episode(self):
-        if not self.checkpoint_replay_buffer:
-            return 0
-        return self.checkpoint_replay_buffer[-1]["episode"]
-
-    def latest_checkpoint_max_x_pos(self):
-        if not self.checkpoint_replay_buffer:
-            return 0
-        return self.checkpoint_replay_buffer[-1]["max_x_pos"]
-
-
-def should_store_checkpoint_episode(
-    completed,
-    max_x_pos,
-    total_shaped_reward,
-    avg_x_delta_last_50_steps,
-    survival_time,
-    stagnation_steps,
-):
-    if avg_x_delta_last_50_steps <= 0:
-        return False
-
-    low_progress_survival = (
-        survival_time >= CHECKPOINT_LOW_PROGRESS_SURVIVAL_STEPS
-        and max_x_pos < CHECKPOINT_LOW_PROGRESS_MAX_X_POS
-    )
-    if low_progress_survival:
-        return False
-
-    if not completed and stagnation_steps >= CHECKPOINT_MAX_STAGNATION_STEPS:
-        return False
-
-    return (
-        bool(completed)
-        or (max_x_pos >= CHECKPOINT_MIN_X_POS and total_shaped_reward > 0)
-        or max_x_pos >= CHECKPOINT_HIGH_X_POS
-    )
-
-
 def maybe_save_best_models(
     agent,
     episode,
@@ -454,6 +237,42 @@ def print_episode_block_summary(start_episode, end_episode, deaths, completions,
     print("====================================")
 
 
+def evaluate_agent(env, agent, episodes=30):
+    episodes = max(30, episodes)
+    previous_epsilon = getattr(agent, "epsilon", 0.0)
+    agent.epsilon = 0.0
+
+    completions = 0
+    total_max_x = 0
+    total_reward = 0.0
+
+    try:
+        for _ in range(episodes):
+            state = env.reset()
+            done = False
+            steps = 0
+            episode_reward = 0.0
+            info = {}
+
+            while not done and steps < MAX_STEPS_PER_EPISODE:
+                action = agent.select_action(state, training=False)
+                next_state, reward, done, info = env.step(action)
+                state = next_state
+                episode_reward += reward
+                steps += 1
+
+            completions += int(info.get("flag_get", False))
+            total_max_x += int(info.get("max_x_pos", info.get("x_pos", 0)))
+            total_reward += episode_reward
+    finally:
+        agent.epsilon = previous_epsilon
+
+    completion_rate = completions / episodes if episodes else 0.0
+    avg_max_x = total_max_x / episodes if episodes else 0.0
+    avg_reward = total_reward / episodes if episodes else 0.0
+    return completion_rate, avg_max_x, avg_reward
+
+
 def train(
     episodes=EPISODES,
     render=False,
@@ -472,18 +291,16 @@ def train(
     env = make_mario_env(render=render)
     set_seed(seed, env)
     metrics_path = build_metrics_path(output_dir, agent_name, seed, episodes)
+    evaluation_path = build_evaluation_path(output_dir, agent_name, seed, episodes)
 
     if agent_name == "dqn":
         agent = DQNAgent(
             state_shape=env.observation_space.shape,
             num_actions=env.action_space.n,
         )
-        success_sampler = SuccessReplaySampler(agent.replay_buffer)
-        success_sampler.install()
         selected_device = agent.device
     else:
         agent = FSMAgent()
-        success_sampler = None
 
     run_device_smoke_test(selected_device, require_cuda=require_cuda)
     global_env_steps = 0
@@ -496,9 +313,24 @@ def train(
     block_deaths = 0
     block_completions = 0
     block_completed_episodes = []
+    recent_completions = deque(maxlen=ROLLING_METRICS_WINDOW)
+    recent_max_x = deque(maxlen=ROLLING_METRICS_WINDOW)
+    curriculum_phase = 1 if CURRICULUM_ENABLED else 2
+    last_train_diagnostics = {
+        "loss": 0.0,
+        "loss_ma_100": 0.0,
+        "mean_q": 0.0,
+        "mean_abs_q": 0.0,
+    }
 
-    with open(metrics_path, mode="w", newline="", encoding="utf-8") as file:
+    with open(metrics_path, mode="w", newline="", encoding="utf-8") as file, open(
+        evaluation_path,
+        mode="w",
+        newline="",
+        encoding="utf-8",
+    ) as eval_file:
         writer = csv.writer(file)
+        eval_writer = csv.writer(eval_file)
         writer.writerow([
             "episode",
             "reward",
@@ -510,33 +342,39 @@ def train(
             "died",
             "x_pos",
             "max_x_pos",
+            "best_x_ever_seen",
+            "global_max_updates_episode",
+            "completion_rate",
+            "avg_max_x",
             "survival_time",
             "death_position",
             "avg_x_delta_last_50_steps",
             "epsilon",
-            "batch_included_success",
-            "success_batches_in_episode",
-            "success_samples_reused_episode",
-            "success_samples_reused_total",
+            "loss",
+            "loss_ma_100",
+            "mean_q",
+            "mean_abs_q",
+            "total_transitions",
+            "success_transitions",
+            "success_ratio",
             "success_buffer_episodes",
             "success_buffer_transitions",
-            "last_success_episode",
-            "last_success_episode_reuse_count",
-            "success_oversampled_transitions",
+            "success_ratio_in_buffer",
+            "curriculum_phase",
             "episode_duration_seconds",
             "elapsed_training_time_seconds",
-            "batch_included_checkpoint",
-            "checkpoint_batches_in_episode",
-            "checkpoint_samples_reused_episode",
-            "checkpoint_samples_reused_total",
-            "checkpoint_buffer_episodes",
-            "checkpoint_buffer_transitions",
-            "last_checkpoint_episode",
-            "last_checkpoint_max_x_pos",
+        ])
+        eval_writer.writerow([
+            "episode",
+            "seed",
+            "completion_rate",
+            "avg_max_x",
+            "avg_reward",
         ])
 
         for episode in range(1, episodes + 1):
             episode_start_time = time.perf_counter()
+            episode_curriculum_phase = curriculum_phase
             state = env.reset()
             total_shaped_reward = 0.0
             total_raw_reward = 0.0
@@ -544,22 +382,6 @@ def train(
             done = False
             info = {}
             episode_transitions = []
-            success_reuse_before = 0
-            success_batches_before = 0
-            checkpoint_reuse_before = 0
-            checkpoint_batches_before = 0
-
-            if agent_name == "dqn":
-                success_reuse_before = success_sampler.success_sample_reuse_count
-                success_batches_before = (
-                    success_sampler.success_batches_with_success_count
-                )
-                checkpoint_reuse_before = (
-                    success_sampler.checkpoint_sample_reuse_count
-                )
-                checkpoint_batches_before = (
-                    success_sampler.checkpoint_batches_with_checkpoint_count
-                )
 
             while not done and steps < MAX_STEPS_PER_EPISODE:
                 if agent_name == "dqn":
@@ -568,12 +390,22 @@ def train(
                     action = agent.select_action(state)
 
                 next_state, reward, done, info = env.step(action)
+                if (
+                    agent_name == "dqn"
+                    and curriculum_phase == 1
+                    and not done
+                    and int(info.get("max_x_pos", info.get("x_pos", 0)))
+                    >= CURRICULUM_PHASE1_X_TARGET
+                ):
+                    done = True
+                    info["curriculum_done"] = True
 
                 if agent_name == "dqn":
                     transition = (state, action, reward, next_state, done)
                     agent.store_transition(*transition)
                     episode_transitions.append(transition)
                     global_env_steps += 1
+                    agent.decay_epsilon(global_env_steps)
 
                     # Entrena con menor frecuencia para bajar correlacion entre
                     # updates consecutivos y estabilizar los targets del DQN.
@@ -581,7 +413,9 @@ def train(
                         len(agent.replay_buffer) >= MIN_REPLAY_SIZE
                         and global_env_steps % TRAIN_EVERY == 0
                     ):
-                        agent.train_step()
+                        train_diagnostics = agent.train_step()
+                        if train_diagnostics is not None:
+                            last_train_diagnostics = train_diagnostics
 
                 state = next_state
                 total_shaped_reward += reward
@@ -597,117 +431,103 @@ def train(
 
             x_pos = int(info.get("x_pos", info.get("x_position", 0)))
             max_x_pos = int(info.get("max_x_pos", x_pos))
+            best_x_ever_seen = int(info.get("best_x_ever_seen", max_x_pos))
+            global_max_updates_episode = int(
+                info.get("global_max_updates_episode", 0)
+            )
+            recent_completions.append(completed)
+            recent_max_x.append(max_x_pos)
+            rolling_completion_rate = rolling_mean(recent_completions)
+            rolling_avg_max_x = rolling_mean(recent_max_x)
+            if (
+                curriculum_phase == 1
+                and len(recent_max_x) == ROLLING_METRICS_WINDOW
+                and rolling_avg_max_x >= CURRICULUM_SWITCH_AVG_MAX_X
+            ):
+                curriculum_phase = 2
+                print(
+                    "Curriculum phase 2 activado | "
+                    f"episodio={episode} | avg_max_x_{ROLLING_METRICS_WINDOW}="
+                    f"{rolling_avg_max_x:.1f}"
+                )
             survival_time = int(info.get("survival_time", steps))
             death_position = int(info.get("death_position", 0))
             avg_x_delta_last_50_steps = float(
                 info.get("avg_x_delta_last_50_steps", 0.0)
             )
-            stagnation_steps = int(info.get("stagnation_steps", 0))
             episode_end_time = time.perf_counter()
             episode_duration_seconds = episode_end_time - episode_start_time
             elapsed_training_time_seconds = episode_end_time - training_start_time
-            success_oversampled_transitions = 0
-            checkpoint_saved_transitions = 0
 
             if agent_name == "dqn" and completed:
-                saved_success_transitions = success_sampler.add_success_episode(
+                saved_success_transitions = agent.replay_buffer.mark_success_episode(
                     episode,
                     episode_transitions,
                 )
-                success_oversampled_transitions = (
-                    success_sampler.oversample_into_replay(episode_transitions)
+                repeat = success_replay_repeat(
+                    agent.replay_buffer,
+                    len(episode_transitions),
                 )
-                print(
-                    f"Trayectoria exitosa guardada | episodio={episode} | "
-                    f"transiciones={saved_success_transitions} | "
-                    f"reinserciones={success_oversampled_transitions}"
-                )
-
-            if agent_name == "dqn" and should_store_checkpoint_episode(
-                completed=completed,
-                max_x_pos=max_x_pos,
-                total_shaped_reward=total_shaped_reward,
-                avg_x_delta_last_50_steps=avg_x_delta_last_50_steps,
-                survival_time=survival_time,
-                stagnation_steps=stagnation_steps,
-            ):
-                checkpoint_saved_transitions = (
-                    success_sampler.add_checkpoint_episode(
-                        episode,
+                if repeat > 0:
+                    agent.replay_buffer.add_episode(
                         episode_transitions,
-                        max_x_pos,
+                        repeat=repeat,
+                        success_episode=episode,
                     )
-                )
+                terminal_boosts = 0
+                if episode_transitions:
+                    last_transition = episode_transitions[-1]
+                    terminal_boosts = min(
+                        SUCCESS_LAST_TRANSITION_BOOST,
+                        remaining_success_insertions(agent.replay_buffer),
+                    )
+                    for _ in range(terminal_boosts):
+                        agent.replay_buffer.add(
+                            last_transition,
+                            success_episode=episode,
+                        )
                 print(
-                    f"Checkpoint replay guardado | episodio={episode} | "
-                    f"max_x={max_x_pos} | "
-                    f"transiciones={checkpoint_saved_transitions}"
+                    f"Trayectoria exitosa retenida en replay | episodio={episode} | "
+                    f"transiciones={saved_success_transitions} | "
+                    f"repeat={repeat} | terminal_boosts={terminal_boosts}"
                 )
 
             if agent_name == "dqn":
-                agent.decay_epsilon()
                 epsilon = round(agent.epsilon, 4)
-                success_samples_reused_episode = (
-                    success_sampler.success_sample_reuse_count
-                    - success_reuse_before
+                replay_success_stats = agent.replay_buffer.success_stats()
+                total_transitions = replay_success_stats["total_transitions"]
+                success_transitions = replay_success_stats["success_transitions"]
+                success_ratio = replay_success_stats["success_ratio"]
+                success_buffer_episodes = (
+                    replay_success_stats["success_episodes_in_buffer"]
                 )
-                success_batches_in_episode = (
-                    success_sampler.success_batches_with_success_count
-                    - success_batches_before
+                success_buffer_transitions = (
+                    replay_success_stats["success_transitions_in_buffer"]
                 )
-                batch_included_success = int(success_batches_in_episode > 0)
-                success_buffer_episodes = len(success_sampler.success_buffer)
-                success_buffer_transitions = len(success_sampler.success_transitions)
-                last_success_episode = success_sampler.latest_success_episode()
-                last_success_episode_reuse_count = (
-                    success_sampler.reuse_count_for_episode(last_success_episode)
+                success_ratio_in_buffer = (
+                    replay_success_stats["success_ratio_in_buffer"]
                 )
-                checkpoint_samples_reused_episode = (
-                    success_sampler.checkpoint_sample_reuse_count
-                    - checkpoint_reuse_before
-                )
-                checkpoint_batches_in_episode = (
-                    success_sampler.checkpoint_batches_with_checkpoint_count
-                    - checkpoint_batches_before
-                )
-                batch_included_checkpoint = int(checkpoint_batches_in_episode > 0)
-                checkpoint_buffer_episodes = len(
-                    success_sampler.checkpoint_replay_buffer
-                )
-                checkpoint_buffer_transitions = len(
-                    success_sampler.checkpoint_transitions
-                )
-                last_checkpoint_episode = (
-                    success_sampler.latest_checkpoint_episode()
-                )
-                last_checkpoint_max_x_pos = (
-                    success_sampler.latest_checkpoint_max_x_pos()
-                )
+                loss = float(last_train_diagnostics["loss"])
+                loss_ma_100 = float(last_train_diagnostics["loss_ma_100"])
+                mean_q = float(last_train_diagnostics["mean_q"])
+                mean_abs_q = float(last_train_diagnostics["mean_abs_q"])
+                if success_ratio_in_buffer > SUCCESS_REPLAY_MAX_RATIO:
+                    print(
+                        "WARNING: success replay ratio above target | "
+                        f"ratio={success_ratio_in_buffer:.6f}"
+                    )
             else:
                 epsilon = 0.0
-                batch_included_success = 0
-                success_batches_in_episode = 0
-                success_samples_reused_episode = 0
+                loss = 0.0
+                loss_ma_100 = 0.0
+                mean_q = 0.0
+                mean_abs_q = 0.0
+                total_transitions = 0
+                success_transitions = 0
+                success_ratio = 0.0
                 success_buffer_episodes = 0
                 success_buffer_transitions = 0
-                last_success_episode = 0
-                last_success_episode_reuse_count = 0
-                batch_included_checkpoint = 0
-                checkpoint_batches_in_episode = 0
-                checkpoint_samples_reused_episode = 0
-                checkpoint_buffer_episodes = 0
-                checkpoint_buffer_transitions = 0
-                last_checkpoint_episode = 0
-                last_checkpoint_max_x_pos = 0
-
-            if agent_name != "dqn":
-                success_reused_total = 0
-                checkpoint_reused_total = 0
-            else:
-                success_reused_total = success_sampler.success_sample_reuse_count
-                checkpoint_reused_total = (
-                    success_sampler.checkpoint_sample_reuse_count
-                )
+                success_ratio_in_buffer = 0.0
 
             writer.writerow([
                 episode,
@@ -720,29 +540,27 @@ def train(
                 died,
                 x_pos,
                 max_x_pos,
+                best_x_ever_seen,
+                global_max_updates_episode,
+                round(rolling_completion_rate, 6),
+                round(rolling_avg_max_x, 2),
                 survival_time,
                 death_position,
                 round(avg_x_delta_last_50_steps, 3),
                 epsilon,
-                batch_included_success,
-                success_batches_in_episode,
-                success_samples_reused_episode,
-                success_reused_total,
+                round(loss, 6),
+                round(loss_ma_100, 6),
+                round(mean_q, 6),
+                round(mean_abs_q, 6),
+                total_transitions,
+                success_transitions,
+                round(success_ratio, 6),
                 success_buffer_episodes,
                 success_buffer_transitions,
-                last_success_episode,
-                last_success_episode_reuse_count,
-                success_oversampled_transitions,
+                round(success_ratio_in_buffer, 6),
+                episode_curriculum_phase,
                 round(episode_duration_seconds, 3),
                 round(elapsed_training_time_seconds, 3),
-                batch_included_checkpoint,
-                checkpoint_batches_in_episode,
-                checkpoint_samples_reused_episode,
-                checkpoint_reused_total,
-                checkpoint_buffer_episodes,
-                checkpoint_buffer_transitions,
-                last_checkpoint_episode,
-                last_checkpoint_max_x_pos,
             ])
             file.flush()
 
@@ -750,14 +568,14 @@ def train(
                 f"Episodio {episode}/{episodes} | "
                 f"reward={total_shaped_reward:.2f} | raw={total_raw_reward:.2f} | "
                 f"pasos={steps} | x={x_pos} | max_x={max_x_pos} | "
+                f"best_x={best_x_ever_seen} | global_updates={global_max_updates_episode} | "
+                f"roll_max_x={rolling_avg_max_x:.1f} | "
                 f"avg_dx50={avg_x_delta_last_50_steps:.2f} | "
                 f"completado={completed} | murio={died} | epsilon={epsilon:.4f} | "
-                f"success_batches={success_batches_in_episode} | "
-                f"success_reuse_ep={success_samples_reused_episode} | "
+                f"loss_ma100={loss_ma_100:.4f} | mean_q={mean_q:.2f} | "
                 f"success_buffer={success_buffer_episodes}/{success_buffer_transitions} | "
-                f"checkpoint_batches={checkpoint_batches_in_episode} | "
-                f"checkpoint_reuse_ep={checkpoint_samples_reused_episode} | "
-                f"checkpoint_buffer={checkpoint_buffer_episodes}/{checkpoint_buffer_transitions} | "
+                f"success_ratio={success_ratio_in_buffer:.6f} | "
+                f"curriculum_phase={episode_curriculum_phase} | "
                 f"tiempo_ep={episode_duration_seconds:.2f}s | "
                 f"tiempo_total={format_duration(elapsed_training_time_seconds)}"
             )
@@ -786,7 +604,33 @@ def train(
                 print_cuda_episode_diagnostics(agent, episode)
                 agent.save(MODEL_FILE)
 
+            if (
+                agent_name == "dqn"
+                and EVALUATION_EVERY > 0
+                and episode % EVALUATION_EVERY == 0
+            ):
+                completion_rate, avg_max_x, avg_reward = evaluate_agent(
+                    env,
+                    agent,
+                    episodes=EVALUATION_EPISODES,
+                )
+                print(
+                    f"Evaluacion episodio={episode} | "
+                    f"completion_rate={completion_rate:.3f} | "
+                    f"avg_max_x={avg_max_x:.1f} | "
+                    f"avg_reward={avg_reward:.2f}"
+                )
+                eval_writer.writerow([
+                    episode,
+                    seed,
+                    round(completion_rate, 6),
+                    round(avg_max_x, 2),
+                    round(avg_reward, 4),
+                ])
+                eval_file.flush()
+
             if episode % 1000 == 0:
+                print(f"success_ratio_in_buffer = {success_ratio_in_buffer:.6f}")
                 print_episode_block_summary(
                     block_start_episode,
                     episode,
@@ -822,6 +666,75 @@ def train(
         f"({total_training_time_seconds:.2f}s)"
     )
     print(f"Metricas guardadas en {metrics_path}")
+    print(f"Evaluaciones guardadas en {evaluation_path}")
+    return metrics_path
+
+
+def validate_training_run(csv_path):
+    with open(csv_path, mode="r", newline="", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+
+    if not rows:
+        raise ValueError(f"No hay datos en {csv_path}")
+
+    max_x_values = [float(row.get("max_x_pos", 0) or 0) for row in rows]
+    completed_values = [int(float(row.get("completed", 0) or 0)) for row in rows]
+    rewards = [float(row.get("reward", 0) or 0) for row in rows]
+
+    window = min(ROLLING_METRICS_WINDOW, len(rows))
+    first_window_max_x = rolling_mean(max_x_values[:window])
+    last_window_max_x = rolling_mean(max_x_values[-window:])
+    completion_rate = sum(completed_values) / len(completed_values)
+    recent_completion_rate = sum(completed_values[-window:]) / window
+    avg_reward = rolling_mean(rewards)
+    max_x_gain = last_window_max_x - first_window_max_x
+
+    if recent_completion_rate > 0.0 and last_window_max_x >= 2500:
+        classification = "Converged"
+    elif max_x_gain >= 100.0 or last_window_max_x >= 1.15 * max(first_window_max_x, 1.0):
+        classification = "Improving"
+    else:
+        classification = "Random"
+
+    print("Agent classification:")
+    print(f"- {classification}")
+    print(f"completion_rate={completion_rate:.4f}")
+    print(f"recent_completion_rate={recent_completion_rate:.4f}")
+    print(f"avg_max_x_first_{window}={first_window_max_x:.1f}")
+    print(f"avg_max_x_last_{window}={last_window_max_x:.1f}")
+    print(f"avg_reward={avg_reward:.2f}")
+
+    return {
+        "classification": classification,
+        "completion_rate": completion_rate,
+        "recent_completion_rate": recent_completion_rate,
+        "avg_max_x_first_window": first_window_max_x,
+        "avg_max_x_last_window": last_window_max_x,
+        "avg_reward": avg_reward,
+    }
+
+
+def run_multi_seed(
+    seeds,
+    episodes=EPISODES,
+    render=False,
+    agent_name="dqn",
+    output_dir=RESULTS_DIR,
+    require_cuda=REQUIRE_CUDA_BY_DEFAULT,
+):
+    metrics_paths = []
+    for seed in seeds:
+        metrics_paths.append(
+            train(
+                episodes=episodes,
+                render=render,
+                seed=seed,
+                agent_name=agent_name,
+                output_dir=output_dir,
+                require_cuda=require_cuda,
+            )
+        )
+    return metrics_paths
 
 
 if __name__ == "__main__":
@@ -829,8 +742,10 @@ if __name__ == "__main__":
     parser.add_argument("--episodes", type=int, default=EPISODES)
     parser.add_argument("--render", action="store_true")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument("--seeds", type=str, default=None)
     parser.add_argument("--agent", choices=["dqn", "fsm"], default="dqn")
-    parser.add_argument("--output", type=str, default="results_v8")
+    parser.add_argument("--output", type=str, default=RESULTS_DIR)
+    parser.add_argument("--validate_csv", type=str, default=None)
     parser.add_argument(
         "--require_cuda",
         action="store_true",
@@ -839,11 +754,23 @@ if __name__ == "__main__":
     args = parser.parse_args()
     os.makedirs(args.output, exist_ok=True)
 
-    train(
-        episodes=args.episodes,
-        render=args.render,
-        seed=args.seed,
-        agent_name=args.agent,
-        output_dir=args.output,
-        require_cuda=args.require_cuda,
-    )
+    if args.validate_csv:
+        validate_training_run(args.validate_csv)
+    elif args.seeds:
+        run_multi_seed(
+            seeds=parse_seed_list(args.seeds),
+            episodes=args.episodes,
+            render=args.render,
+            agent_name=args.agent,
+            output_dir=args.output,
+            require_cuda=args.require_cuda,
+        )
+    else:
+        train(
+            episodes=args.episodes,
+            render=args.render,
+            seed=args.seed,
+            agent_name=args.agent,
+            output_dir=args.output,
+            require_cuda=args.require_cuda,
+        )

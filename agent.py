@@ -1,4 +1,5 @@
 from collections import deque
+import math
 import random
 
 import numpy as np
@@ -9,7 +10,7 @@ import torch.optim as optim
 from config import (
     BATCH_SIZE,
     DEVICE,
-    EPSILON_DECAY,
+    EPSILON_DECAY_STEPS,
     EPSILON_END,
     EPSILON_START,
     GAMMA,
@@ -21,10 +22,37 @@ from config import (
 
 class ReplayBuffer:
     def __init__(self, capacity=REPLAY_BUFFER_SIZE):
-        self.buffer = deque(maxlen=capacity)
+        self.capacity = capacity
+        self.buffer = deque()
+        self.success_episode_by_entry = deque()
+        self.transition_counts_by_key = {}
+        self.success_transition_counts_by_key = {}
+        self.success_episode_transition_counts = {}
 
     def push(self, state, action, reward, next_state, done):
-        self.buffer.append((state, action, reward, next_state, done))
+        transition = (state, action, reward, next_state, done)
+        self.add(transition)
+
+    def add(self, transition, success_episode=None):
+        if len(self.buffer) == self.capacity:
+            old_transition = self.buffer.popleft()
+            old_success_episode = self.success_episode_by_entry.popleft()
+            self._forget_transition(old_transition, old_success_episode)
+
+        self.buffer.append(transition)
+        self.success_episode_by_entry.append(success_episode)
+        key = self._transition_key(transition)
+        self.transition_counts_by_key[key] = (
+            self.transition_counts_by_key.get(key, 0) + 1
+        )
+        if success_episode is not None:
+            self._mark_success_key(success_episode, key)
+
+    def add_episode(self, transitions, repeat=3, success_episode=None):
+        repeat = max(1, min(int(repeat), 5))
+        for _ in range(repeat):
+            for transition in transitions:
+                self.add(transition, success_episode=success_episode)
 
     def sample(self, batch_size):
         batch = random.sample(self.buffer, batch_size)
@@ -40,6 +68,80 @@ class ReplayBuffer:
 
     def __len__(self):
         return len(self.buffer)
+
+    def mark_success_episode(self, episode, transitions):
+        marked_count = 0
+        success_keys = {self._transition_key(transition) for transition in transitions}
+
+        for index, transition in enumerate(self.buffer):
+            key = self._transition_key(transition)
+            if (
+                key not in success_keys
+                or self.success_episode_by_entry[index] is not None
+            ):
+                continue
+
+            self.success_episode_by_entry[index] = episode
+            self._mark_success_key(episode, key)
+            marked_count += 1
+
+        return marked_count
+
+    def success_stats(self):
+        buffer_size = len(self.buffer)
+        success_transitions = sum(
+            1 for episode in self.success_episode_by_entry if episode is not None
+        )
+        success_ratio = success_transitions / buffer_size if buffer_size else 0.0
+        return {
+            "total_transitions": buffer_size,
+            "success_transitions": success_transitions,
+            "success_ratio": success_ratio,
+            "success_episodes_in_buffer": len(
+                self.success_episode_transition_counts
+            ),
+            "success_transitions_in_buffer": success_transitions,
+            "success_ratio_in_buffer": success_ratio,
+        }
+
+    def _forget_transition(self, transition, success_episode=None):
+        key = self._transition_key(transition)
+        remaining_transitions = self.transition_counts_by_key.get(key, 0) - 1
+        if remaining_transitions > 0:
+            self.transition_counts_by_key[key] = remaining_transitions
+        else:
+            self.transition_counts_by_key.pop(key, None)
+
+        if success_episode is None:
+            return
+
+        remaining_success = self.success_transition_counts_by_key.get(key, 0) - 1
+        if remaining_success > 0:
+            self.success_transition_counts_by_key[key] = remaining_success
+        else:
+            self.success_transition_counts_by_key.pop(key, None)
+
+        remaining_episode_success = (
+            self.success_episode_transition_counts.get(success_episode, 0) - 1
+        )
+        if remaining_episode_success > 0:
+            self.success_episode_transition_counts[success_episode] = (
+                remaining_episode_success
+            )
+        else:
+            self.success_episode_transition_counts.pop(success_episode, None)
+
+    def _mark_success_key(self, episode, key):
+        self.success_transition_counts_by_key[key] = (
+            self.success_transition_counts_by_key.get(key, 0) + 1
+        )
+        self.success_episode_transition_counts[episode] = (
+            self.success_episode_transition_counts.get(episode, 0) + 1
+        )
+
+    def _transition_key(self, transition):
+        state, action, reward, next_state, done = transition
+        return (id(state), action, float(reward), id(next_state), bool(done))
 
 
 class DQNNetwork(nn.Module):
@@ -82,7 +184,7 @@ class DQNAgent:
         self.batch_size = batch_size
         self.epsilon = EPSILON_START
         self.epsilon_min = EPSILON_END
-        self.epsilon_decay = EPSILON_DECAY
+        self.epsilon_decay_steps = EPSILON_DECAY_STEPS
         self.train_steps = 0
 
         input_channels = state_shape[0]
@@ -94,6 +196,13 @@ class DQNAgent:
         self.optimizer = optim.Adam(self.policy_net.parameters(), lr=learning_rate)
         self.replay_buffer = ReplayBuffer()
         self.loss_fn = nn.SmoothL1Loss()
+        self.loss_history = deque(maxlen=100)
+        self.last_train_diagnostics = {
+            "loss": 0.0,
+            "loss_ma_100": 0.0,
+            "mean_q": 0.0,
+            "mean_abs_q": 0.0,
+        }
 
     def select_action(self, state, training=True):
         if training and random.random() < self.epsilon:
@@ -126,29 +235,52 @@ class DQNAgent:
         dones = dones.to(self.device)
 
         current_q = self.policy_net(states).gather(1, actions.unsqueeze(1)).squeeze(1)
+        mean_q = float(current_q.detach().mean().item())
+        mean_abs_q = float(current_q.detach().abs().mean().item())
 
         with torch.no_grad():
             next_q = self.target_net(next_states).max(1)[0]
             target_q = rewards + (1.0 - dones) * self.gamma * next_q
 
         loss = self.loss_fn(current_q, target_q)
+        loss_value = float(loss.item())
+
+        if mean_abs_q > 100.0:
+            print(f"WARNING: Q-values exploding | mean_abs_q={mean_abs_q:.2f}")
+        if not math.isfinite(loss_value) or loss_value > 10.0:
+            print(f"WARNING: loss divergence | loss={loss_value}")
+        if not math.isfinite(loss_value):
+            return self.last_train_diagnostics
 
         self.optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(self.policy_net.parameters(), max_norm=10.0)
         self.optimizer.step()
 
+        self.loss_history.append(loss_value)
+        loss_ma_100 = sum(self.loss_history) / len(self.loss_history)
+        self.last_train_diagnostics = {
+            "loss": loss_value,
+            "loss_ma_100": loss_ma_100,
+            "mean_q": mean_q,
+            "mean_abs_q": mean_abs_q,
+        }
+
         self.train_steps += 1
         if self.train_steps % TARGET_UPDATE_FREQ == 0:
             self.update_target_network()
 
-        return float(loss.item())
+        return self.last_train_diagnostics
 
     def update_target_network(self):
         self.target_net.load_state_dict(self.policy_net.state_dict())
 
-    def decay_epsilon(self):
-        self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
+    def decay_epsilon(self, env_step):
+        progress = min(1.0, float(env_step) / float(self.epsilon_decay_steps))
+        self.epsilon = max(
+            self.epsilon_min,
+            EPSILON_START - progress * (EPSILON_START - self.epsilon_min),
+        )
 
     def save(self, path):
         torch.save(

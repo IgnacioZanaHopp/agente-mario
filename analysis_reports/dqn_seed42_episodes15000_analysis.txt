@@ -1,0 +1,56 @@
+ANALISIS DQN SUPER MARIO BROS
+archivo: results_v8/dqn_seed42_episodes15000.csv
+
+METRICAS
+episodios totales: 15000
+reward promedio total: -64.095
+reward promedio ultimo 30%: -23.716
+max_x_pos maximo: 3,161.00
+max_x_pos promedio ultimo 30%: 825.832
+mediana max_x_pos: 709.000
+tasa de completacion: 0.087%
+tasa de muerte: 99.913%
+completaciones totales: 13
+episodios con pasos > 1000: 42
+
+ESTADO DEL AGENTE
+clasificacion: inestable
+interpretacion: El agente mejora en reward, pero no en estabilidad espacial. Existen completaciones aisladas, lo que indica que la politica aun no converge.
+
+SENALES DETECTADAS
+- hay completaciones, pero aparecen de forma aislada
+- el reward mejora respecto al inicio
+- la tasa de muerte es alta
+
+TENDENCIAS
+reward inicio: -131.322
+reward final: -23.716
+delta reward: 107.605
+max_x_pos inicio: 794.493
+max_x_pos final: 825.832
+delta max_x_pos: 31.339
+completacion ultimo bloque temporal: 0.067%
+racha maxima de completaciones: 1
+
+BLOQUES
+ block  start_episode  end_episode  reward_mean  max_x_pos_mean  completions  deaths
+     1              1          500      -350.39          728.90            0     500
+     2            501         1000       -63.63          774.98            1     499
+     3           1001         1500       -97.10          713.82            0     500
+     4           1501         2000      -212.31          755.46            0     500
+     5           2001         2500      -122.61          825.31            1     499
+     6           2501         3000      -130.59          869.23            0     500
+     7           3001         3500       -82.25          811.73            1     499
+     8           3501         4000       -37.48          807.05            0     500
+     9           4001         4500       -85.53          863.95            0     500
+    10           4501         5000       -40.92          825.82            0     500
+    21          10001        10500       -73.08          808.71            0     500
+    22          10501        11000        -3.66          826.10            2     498
+    23          11001        11500       -26.06          839.71            0     500
+    24          11501        12000       -15.98          813.12            0     500
+    25          12001        12500        -9.10          800.00            1     499
+    26          12501        13000       -63.44          851.02            0     500
+    27          13001        13500       -31.78          842.08            0     500
+    28          13501        14000       -16.72          863.54            0     500
+    29          14001        14500       -25.23          811.93            0     500
+    30          14501        15000       -21.47          784.99            0     500

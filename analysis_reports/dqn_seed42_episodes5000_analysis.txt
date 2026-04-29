@@ -1,0 +1,39 @@
+ANALISIS DQN SUPER MARIO BROS
+archivo: results_v6_5000/dqn_seed42_episodes5000.csv
+
+METRICAS
+episodios totales: 1235
+reward promedio total: 69.560
+reward promedio ultimo 30%: 61.046
+max_x_pos maximo: 2,473.00
+max_x_pos promedio ultimo 30%: 618.375
+mediana max_x_pos: 685.000
+tasa de completacion: 0.000%
+tasa de muerte: 100.000%
+completaciones totales: 0
+episodios con pasos > 1000: 15
+
+ESTADO DEL AGENTE
+clasificacion: estancado
+interpretacion: El agente esta estancado: no se observa mejora clara en max_x_pos. Puede estar repitiendo una politica local que sobrevive pero no avanza.
+
+SENALES DETECTADAS
+- max_x_pos no muestra una mejora clara entre inicio y final
+- no hay completaciones registradas
+- la tasa de muerte es alta
+
+TENDENCIAS
+reward inicio: 63.639
+reward final: 61.046
+delta reward: -2.593
+max_x_pos inicio: 739.251
+max_x_pos final: 618.375
+delta max_x_pos: -120.876
+completacion ultimo bloque temporal: 0.000%
+racha maxima de completaciones: 0
+
+BLOQUES
+ block  start_episode  end_episode  reward_mean  max_x_pos_mean  completions  deaths
+     1              1          500        71.34          752.01            0     500
+     2            501         1000        73.32          681.31            0     500
+     3           1001         1235        57.78          600.14            0     235
