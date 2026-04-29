@@ -9,7 +9,7 @@ except ModuleNotFoundError as exc:
     ) from exc
 
 
-csv_path = Path(__file__).resolve().parent.parent / "results_v12" / "dqn_seed42_episodes25000 copy.csv"
+csv_path = Path(__file__).resolve().parent.parent / "results_v13" / "dqn_seed42_episodes25000 copy.csv"
 df = pd.read_csv(csv_path)
 
 required_columns = ["completion_rate", "max_x_pos", "loss"]
@@ -23,7 +23,7 @@ if missing_columns:
 
 ultimos_100 = df.tail(100)
 
-print("=== DIAGNOSTICO RAPIDO V12 ===")
+print("=== DIAGNOSTICO RAPIDO V13 ===")
 print(f"Archivo analizado: {csv_path}")
 print(f"Episodios totales: {len(df)}")
 print(f"Completion Rate (ultimos 100 eps): {ultimos_100['completion_rate'].mean() * 100:.2f}%")
