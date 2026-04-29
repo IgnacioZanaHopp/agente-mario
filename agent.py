@@ -16,13 +16,19 @@ from config import (
     GAMMA,
     LEARNING_RATE,
     REPLAY_BUFFER_SIZE,
+    SUCCESS_REPLAY_MAX_RATIO,
     TARGET_UPDATE_FREQ,
 )
 
 
 class ReplayBuffer:
-    def __init__(self, capacity=REPLAY_BUFFER_SIZE):
+    def __init__(
+        self,
+        capacity=REPLAY_BUFFER_SIZE,
+        max_success_ratio=SUCCESS_REPLAY_MAX_RATIO,
+    ):
         self.capacity = capacity
+        self.max_success_ratio = max_success_ratio
         self.buffer = deque()
         self.success_episode_by_entry = deque()
         self.transition_counts_by_key = {}
@@ -39,6 +45,9 @@ class ReplayBuffer:
             old_success_episode = self.success_episode_by_entry.popleft()
             self._forget_transition(old_transition, old_success_episode)
 
+        if success_episode is not None and not self._can_add_success_transition():
+            success_episode = None
+
         self.buffer.append(transition)
         self.success_episode_by_entry.append(success_episode)
         key = self._transition_key(transition)
@@ -52,6 +61,11 @@ class ReplayBuffer:
         repeat = max(1, min(int(repeat), 5))
         for _ in range(repeat):
             for transition in transitions:
+                if (
+                    success_episode is not None
+                    and not self._can_add_success_transition()
+                ):
+                    return
                 self.add(transition, success_episode=success_episode)
 
     def sample(self, batch_size):
@@ -71,9 +85,16 @@ class ReplayBuffer:
 
     def mark_success_episode(self, episode, transitions):
         marked_count = 0
+        remaining_success_slots = self._remaining_success_slots()
+        if remaining_success_slots <= 0:
+            return marked_count
+
         success_keys = {self._transition_key(transition) for transition in transitions}
 
         for index, transition in enumerate(self.buffer):
+            if marked_count >= remaining_success_slots:
+                break
+
             key = self._transition_key(transition)
             if (
                 key not in success_keys
@@ -89,9 +110,7 @@ class ReplayBuffer:
 
     def success_stats(self):
         buffer_size = len(self.buffer)
-        success_transitions = sum(
-            1 for episode in self.success_episode_by_entry if episode is not None
-        )
+        success_transitions = self._success_transition_count()
         success_ratio = success_transitions / buffer_size if buffer_size else 0.0
         return {
             "total_transitions": buffer_size,
@@ -103,6 +122,29 @@ class ReplayBuffer:
             "success_transitions_in_buffer": success_transitions,
             "success_ratio_in_buffer": success_ratio,
         }
+
+    def _success_transition_count(self):
+        return sum(
+            1 for episode in self.success_episode_by_entry if episode is not None
+        )
+
+    def _remaining_success_slots(self):
+        max_success_transitions = int(self.max_success_ratio * len(self.buffer))
+        return max(0, max_success_transitions - self._success_transition_count())
+
+    def _can_add_success_transition(self):
+        total_transitions = len(self.buffer)
+        success_transitions = self._success_transition_count()
+
+        if total_transitions <= 0:
+            return False
+
+        current_ratio = success_transitions / total_transitions
+        if current_ratio >= self.max_success_ratio:
+            return False
+
+        projected_ratio = (success_transitions + 1) / (total_transitions + 1)
+        return projected_ratio <= self.max_success_ratio
 
     def _forget_transition(self, transition, success_episode=None):
         key = self._transition_key(transition)
