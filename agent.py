@@ -10,7 +10,7 @@ import torch.optim as optim
 from config import (
     BATCH_SIZE,
     DEVICE,
-    EPSILON_DECAY_STEPS,
+    EPSILON_DECAY_EPISODES,
     EPSILON_END,
     EPSILON_START,
     GAMMA,
@@ -184,7 +184,7 @@ class DQNAgent:
         self.batch_size = batch_size
         self.epsilon = EPSILON_START
         self.epsilon_min = EPSILON_END
-        self.epsilon_decay_steps = EPSILON_DECAY_STEPS
+        self.epsilon_decay_episodes = EPSILON_DECAY_EPISODES
         self.train_steps = 0
 
         input_channels = state_shape[0]
@@ -275,8 +275,9 @@ class DQNAgent:
     def update_target_network(self):
         self.target_net.load_state_dict(self.policy_net.state_dict())
 
-    def decay_epsilon(self, env_step):
-        progress = min(1.0, float(env_step) / float(self.epsilon_decay_steps))
+    def decay_epsilon(self, episode):
+        decay_span = max(1, self.epsilon_decay_episodes - 1)
+        progress = min(1.0, float(episode - 1) / float(decay_span))
         self.epsilon = max(
             self.epsilon_min,
             EPSILON_START - progress * (EPSILON_START - self.epsilon_min),

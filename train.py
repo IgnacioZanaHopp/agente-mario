@@ -405,7 +405,7 @@ def train(
                     agent.store_transition(*transition)
                     episode_transitions.append(transition)
                     global_env_steps += 1
-                    agent.decay_epsilon(global_env_steps)
+                    agent.decay_epsilon(episode)
 
                     # Entrena con menor frecuencia para bajar correlacion entre
                     # updates consecutivos y estabilizar los targets del DQN.
