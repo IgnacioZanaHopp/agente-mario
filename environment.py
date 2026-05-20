@@ -161,11 +161,15 @@ class MarioPreprocessWrapper(gym.Wrapper):
         info["best_x_ever_seen"] = self.best_x_ever_seen
         info["global_max_updates_episode"] = self.global_max_updates_this_episode
         if self.x_delta_log_window:
-            info["avg_x_delta_last_50_steps"] = float(
+            avg_x_delta_recent_steps = float(
                 sum(self.x_delta_log_window) / len(self.x_delta_log_window)
             )
         else:
-            info["avg_x_delta_last_50_steps"] = 0.0
+            avg_x_delta_recent_steps = 0.0
+
+        info["avg_x_delta_recent_steps"] = avg_x_delta_recent_steps
+        # Backward-compatible alias for older analysis CSVs/scripts.
+        info["avg_x_delta_last_50_steps"] = avg_x_delta_recent_steps
 
         return shaped_reward
 

@@ -27,6 +27,7 @@ NUMERIC_COLUMNS = (
     "x_position",
     "max_x_pos",
     "survival_time",
+    "avg_x_delta_recent_steps",
     "avg_x_delta_last_50_steps",
 )
 BOOL_COLUMNS = ("completed", "died")
@@ -56,6 +57,17 @@ def load_data(csv_path: str | Path) -> pd.DataFrame:
     if "x_pos" not in df.columns and "max_x_pos" in df.columns:
         df["x_pos"] = df["max_x_pos"]
         warnings.append("No se encontro x_pos/x_position; se uso max_x_pos como x_pos.")
+
+    if (
+        "avg_x_delta_recent_steps" not in df.columns
+        and "avg_x_delta_last_50_steps" in df.columns
+    ):
+        df["avg_x_delta_recent_steps"] = df["avg_x_delta_last_50_steps"]
+    if (
+        "avg_x_delta_last_50_steps" not in df.columns
+        and "avg_x_delta_recent_steps" in df.columns
+    ):
+        df["avg_x_delta_last_50_steps"] = df["avg_x_delta_recent_steps"]
 
     if "steps" not in df.columns:
         if "episode_duration" in df.columns:

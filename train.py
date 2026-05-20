@@ -11,8 +11,10 @@ import torch
 from agent import DQNAgent
 from config import (
     BEST_COMPLETED_MODEL_FILE,
+    BEST_EVAL_MODEL_TEMPLATE,
     BEST_MAX_X_MODEL_FILE,
     BEST_REWARD_MODEL_FILE,
+    COMPLETED_CHECKPOINT_EVERY,
     COMPLETED_MODEL_TEMPLATE,
     CURRICULUM_ENABLED,
     CURRICULUM_PHASE1_X_TARGET,
@@ -23,18 +25,23 @@ from config import (
     EPISODES,
     EVALUATION_EPISODES,
     EVALUATION_EVERY,
+    EVALUATION_RANDOM_START_MAX,
     MAX_STEPS_PER_EPISODE,
     MIN_REPLAY_SIZE,
     MODEL_FILE,
-    MODEL_CHECKPOINT_EVERY,
+    MODEL_OUTPUT_DIR,
     MODELS_DIR,
-    PERIODIC_MODEL_TEMPLATE,
     REQUIRE_CUDA_BY_DEFAULT,
     RESULTS_DIR,
     ROLLING_METRICS_WINDOW,
+    SAVE_COMPLETED_CHECKPOINTS,
+    STAGNATION_AVG_X_DELTA_THRESHOLD,
+    STAGNATION_MIN_STEPS,
+    STAGNATION_PENALTY,
     SUCCESS_LAST_TRANSITION_BOOST,
     SUCCESS_REPLAY_MAX_RATIO,
     SUCCESS_REPLAY_REPEAT,
+    TRAIN_DEATH_PENALTY,
     TRAIN_EVERY,
     TRAINING_VERSION,
 )
@@ -210,14 +217,16 @@ def maybe_save_best_models(
             f"reward={total_shaped_reward:.2f} | archivo={BEST_REWARD_MODEL_FILE}"
         )
 
-    if completed:
+    if completed and SAVE_COMPLETED_CHECKPOINTS:
         completed_checkpoint_path = COMPLETED_MODEL_TEMPLATE.format(episode=episode)
-        agent.save(completed_checkpoint_path)
-        print(
-            f"Checkpoint completed | episodio={episode} | "
-            f"archivo={completed_checkpoint_path}"
-        )
+        if episode % COMPLETED_CHECKPOINT_EVERY == 0:
+            agent.save(completed_checkpoint_path)
+            print(
+                f"Checkpoint completed | episodio={episode} | "
+                f"archivo={completed_checkpoint_path}"
+            )
 
+    if completed:
         if total_shaped_reward > best_metrics["completed_reward"]:
             best_metrics["completed_reward"] = total_shaped_reward
             agent.save(BEST_COMPLETED_MODEL_FILE)
@@ -237,22 +246,45 @@ def print_episode_block_summary(start_episode, end_episode, deaths, completions,
     print("====================================")
 
 
-def evaluate_agent(env, agent, episodes=30):
+def evaluate_agent(
+    env,
+    agent,
+    episodes=30,
+    base_seed=None,
+    random_start_max=EVALUATION_RANDOM_START_MAX,
+):
     episodes = max(30, episodes)
     previous_epsilon = getattr(agent, "epsilon", 0.0)
     agent.epsilon = 0.0
+    eval_rng = random.Random(base_seed if base_seed is not None else 0)
 
     completions = 0
     total_max_x = 0
     total_reward = 0.0
 
     try:
-        for _ in range(episodes):
+        for eval_episode in range(episodes):
+            if base_seed is not None:
+                eval_seed = (int(base_seed) * 100_000) + eval_episode + 1
+                set_seed(eval_seed, env)
+
             state = env.reset()
             done = False
             steps = 0
             episode_reward = 0.0
             info = {}
+            random_start_steps = (
+                eval_rng.randint(0, random_start_max)
+                if random_start_max > 0
+                else 0
+            )
+
+            for _ in range(random_start_steps):
+                if done or steps >= MAX_STEPS_PER_EPISODE:
+                    break
+                state, reward, done, info = env.step(0)
+                episode_reward += reward
+                steps += 1
 
             while not done and steps < MAX_STEPS_PER_EPISODE:
                 action = agent.select_action(state, training=False)
@@ -283,6 +315,7 @@ def train(
 ):
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs(MODELS_DIR, exist_ok=True)
+    os.makedirs(MODEL_OUTPUT_DIR, exist_ok=True)
     training_start_time = time.perf_counter()
     selected_device = torch.device(DEVICE)
     print(f"Entrenamiento {TRAINING_VERSION}")
@@ -322,6 +355,8 @@ def train(
         "mean_q": 0.0,
         "mean_abs_q": 0.0,
     }
+    best_completion_rate = 0.0
+    best_avg_max_x = 0.0
 
     with open(metrics_path, mode="w", newline="", encoding="utf-8") as file, open(
         evaluation_path,
@@ -348,7 +383,7 @@ def train(
             "avg_max_x",
             "survival_time",
             "death_position",
-            "avg_x_delta_last_50_steps",
+            "avg_x_delta_recent_steps",
             "epsilon",
             "loss",
             "loss_ma_100",
@@ -390,6 +425,28 @@ def train(
                     action = agent.select_action(state)
 
                 next_state, reward, done, info = env.step(action)
+                if agent_name == "dqn" and info.get("died", False):
+                    reward -= TRAIN_DEATH_PENALTY
+
+                current_episode_steps = steps + 1
+                avg_x_delta_recent_steps = float(
+                    info.get(
+                        "avg_x_delta_recent_steps",
+                        info.get("avg_x_delta_last_50_steps", 0.0),
+                    )
+                )
+                if (
+                    agent_name == "dqn"
+                    and not done
+                    and current_episode_steps >= STAGNATION_MIN_STEPS
+                    and avg_x_delta_recent_steps
+                    < STAGNATION_AVG_X_DELTA_THRESHOLD
+                ):
+                    done = True
+                    reward -= STAGNATION_PENALTY
+                    info["stagnation_done"] = True
+                    info["stagnation_penalty"] = STAGNATION_PENALTY
+
                 if (
                     agent_name == "dqn"
                     and curriculum_phase == 1
@@ -452,8 +509,11 @@ def train(
                 )
             survival_time = int(info.get("survival_time", steps))
             death_position = int(info.get("death_position", 0))
-            avg_x_delta_last_50_steps = float(
-                info.get("avg_x_delta_last_50_steps", 0.0)
+            avg_x_delta_recent_steps = float(
+                info.get(
+                    "avg_x_delta_recent_steps",
+                    info.get("avg_x_delta_last_50_steps", 0.0),
+                )
             )
             episode_end_time = time.perf_counter()
             episode_duration_seconds = episode_end_time - episode_start_time
@@ -546,7 +606,7 @@ def train(
                 round(rolling_avg_max_x, 2),
                 survival_time,
                 death_position,
-                round(avg_x_delta_last_50_steps, 3),
+                round(avg_x_delta_recent_steps, 3),
                 epsilon,
                 round(loss, 6),
                 round(loss_ma_100, 6),
@@ -570,7 +630,7 @@ def train(
                 f"pasos={steps} | x={x_pos} | max_x={max_x_pos} | "
                 f"best_x={best_x_ever_seen} | global_updates={global_max_updates_episode} | "
                 f"roll_max_x={rolling_avg_max_x:.1f} | "
-                f"avg_dx50={avg_x_delta_last_50_steps:.2f} | "
+                f"avg_dx_recent={avg_x_delta_recent_steps:.2f} | "
                 f"completado={completed} | murio={died} | epsilon={epsilon:.4f} | "
                 f"loss_ma100={loss_ma_100:.4f} | mean_q={mean_q:.2f} | "
                 f"success_buffer={success_buffer_episodes}/{success_buffer_transitions} | "
@@ -590,16 +650,6 @@ def train(
                     best_metrics=best_metrics,
                 )
 
-                if (
-                    MODEL_CHECKPOINT_EVERY > 0
-                    and episode % MODEL_CHECKPOINT_EVERY == 0
-                ):
-                    checkpoint_path = PERIODIC_MODEL_TEMPLATE.format(
-                        episode=episode
-                    )
-                    agent.save(checkpoint_path)
-                    print(f"Checkpoint periodico guardado en {checkpoint_path}")
-
             if agent_name == "dqn" and episode % 10 == 0:
                 print_cuda_episode_diagnostics(agent, episode)
                 agent.save(MODEL_FILE)
@@ -613,7 +663,27 @@ def train(
                     env,
                     agent,
                     episodes=EVALUATION_EPISODES,
+                    base_seed=seed,
                 )
+                if (
+                    completion_rate > best_completion_rate
+                    or (
+                        completion_rate == best_completion_rate
+                        and avg_max_x > best_avg_max_x
+                    )
+                ):
+                    best_completion_rate = completion_rate
+                    best_avg_max_x = avg_max_x
+                    best_eval_model_path = BEST_EVAL_MODEL_TEMPLATE.format(
+                        seed=seed,
+                    )
+                    os.makedirs(os.path.dirname(best_eval_model_path), exist_ok=True)
+                    torch.save(
+                        agent.policy_net.state_dict(),
+                        best_eval_model_path,
+                    )
+                    print("\n[!] NUEVO MEJOR MODELO GUARDADO. Pausa de seguridad I/O...\n")
+                    time.sleep(2)
                 print(
                     f"Evaluacion episodio={episode} | "
                     f"completion_rate={completion_rate:.3f} | "

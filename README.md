@@ -75,9 +75,11 @@ python train.py --agent fsm --episodes 50 --seed 42 --output results
 
 Durante el entrenamiento se generan:
 
-- `results/dqn_seed42_episodes50.csv`: metricas por episodio para una ejecucion DQN.
+- `results_v15/<nivel>/dqn_seed42_episodes50.csv`: metricas por episodio para una ejecucion DQN.
 - `results/fsm_seed42_episodes50.csv`: metricas por episodio para una ejecucion FSM.
-- `models/dqn_mario.pth`: pesos del modelo entrenado.
+- `models/v15/<nivel>/dqn_mario_latest.pth`: ultimo checkpoint del modelo.
+- `models/v15/<nivel>/dqn_mario_best_max_x.pth`: mejor checkpoint por progreso horizontal.
+- `models/v15/<nivel>/best_eval_model_seed_<seed>.pth`: mejor modelo segun evaluacion periodica.
 
 El agente FSM no guarda modelo porque no usa red neuronal.
 
@@ -104,7 +106,7 @@ python play.py
 Tambien se puede indicar otro archivo de modelo:
 
 ```bash
-python play.py --model models/dqn_mario.pth --episodes 3
+python play.py --model models/v15/1-2/dqn_mario_latest.pth --episodes 3
 ```
 
 ## Ejecutar agente FSM
@@ -125,5 +127,19 @@ Los hiperparametros principales estan centralizados en `config.py`:
 - batch size
 - episodios
 - dispositivo `cpu` o `cuda`
+- entorno/nivel mediante `DQN_ENV_NAME`
+- carpeta de resultados mediante `DQN_RESULTS_DIR`
+- curriculum mediante `DQN_CURRICULUM_PHASE1_X_TARGET` y `DQN_CURRICULUM_SWITCH_AVG_MAX_X`
+
+Para el entrenamiento actual en `SuperMarioBros-1-2-v0`, el paso a fase 2 usa por defecto
+`DQN_CURRICULUM_SWITCH_AVG_MAX_X=400.0`, de forma que el curriculum no quede bloqueado
+por exigir una media cercana al limite artificial de la fase 1.
+
+Los checkpoints por cada episodio completado estan desactivados por defecto para no llenar
+el disco. Si se necesitan, se pueden reactivar con:
+
+```bash
+set DQN_SAVE_COMPLETED_CHECKPOINTS=1
+```
 
 El codigo prioriza claridad y separacion de responsabilidades por sobre optimizaciones avanzadas.

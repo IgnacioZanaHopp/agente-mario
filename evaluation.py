@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 EVAL_ENV_NAME = "SuperMarioBros-1-2-v0"
-CSV_COLUMNS = ["episode", "completion_rate", "max_x", "steps"]
+CSV_COLUMNS = ["episode", "seed", "completion_rate", "max_x", "steps"]
 np = None
 torch = None
 environment = None
@@ -55,7 +55,13 @@ def set_seed(seed, env=None):
             env.observation_space.seed(seed)
 
 
-def load_weights(agent, model_path):
+def parse_seed_list(seed_text):
+    if not seed_text:
+        return []
+    return [int(seed.strip()) for seed in seed_text.split(",") if seed.strip()]
+
+
+def load_weights(agent, model_path, epsilon):
     try:
         checkpoint = torch.load(
             model_path,
@@ -79,8 +85,8 @@ def load_weights(agent, model_path):
     agent.target_net.load_state_dict(target_state)
     agent.policy_net.eval()
     agent.target_net.eval()
-    agent.epsilon = 0.0
-    agent.epsilon_min = 0.0
+    agent.epsilon = epsilon
+    agent.epsilon_min = epsilon
 
 
 def make_eval_env():
@@ -88,18 +94,28 @@ def make_eval_env():
     return make_mario_env(render=False)
 
 
-def evaluate(model_path, episodes, output, seed=None):
+def evaluate(
+    model_path,
+    episodes,
+    output,
+    seed=None,
+    seeds=None,
+    random_start_max=5,
+    epsilon=0.05,
+):
     load_runtime_dependencies()
-    set_seed(seed)
+    eval_seeds = list(seeds or [])
+    if not eval_seeds:
+        eval_seeds = [seed]
 
     env = make_eval_env()
-    set_seed(seed, env)
+    set_seed(eval_seeds[0], env)
 
     agent = DQNAgent(
         state_shape=env.observation_space.shape,
         num_actions=env.action_space.n,
     )
-    load_weights(agent, model_path)
+    load_weights(agent, model_path, epsilon)
 
     output_path = Path(output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,35 +125,56 @@ def evaluate(model_path, episodes, output, seed=None):
             writer = csv.DictWriter(csv_file, fieldnames=CSV_COLUMNS)
             writer.writeheader()
 
-            for episode in range(1, episodes + 1):
-                state = env.reset()
-                done = False
-                steps = 0
-                completion_rate = 0
-                max_x = 0
+            for eval_seed in eval_seeds:
+                rng = random.Random(eval_seed if eval_seed is not None else 0)
 
-                while not done and steps < MAX_STEPS_PER_EPISODE:
-                    agent.epsilon = 0.0
-                    action = agent.select_action(state, training=False)
-                    state, _reward, done, info = env.step(action)
-                    steps += 1
-                    completion_rate = int(info.get("flag_get", False))
-                    max_x = int(info.get("max_x_pos", info.get("x_pos", 0)))
+                for episode in range(1, episodes + 1):
+                    if eval_seed is not None:
+                        set_seed((eval_seed * 100_000) + episode, env)
 
-                writer.writerow(
-                    {
-                        "episode": episode,
-                        "completion_rate": completion_rate,
-                        "max_x": max_x,
-                        "steps": steps,
-                    }
-                )
-                csv_file.flush()
+                    state = env.reset()
+                    done = False
+                    steps = 0
+                    completion_rate = 0
+                    max_x = 0
+                    random_start_steps = (
+                        rng.randint(0, random_start_max)
+                        if random_start_max > 0
+                        else 0
+                    )
+
+                    for _ in range(random_start_steps):
+                        if done or steps >= MAX_STEPS_PER_EPISODE:
+                            break
+                        state, _reward, done, info = env.step(0)
+                        steps += 1
+                        completion_rate = int(info.get("flag_get", False))
+                        max_x = int(info.get("max_x_pos", info.get("x_pos", 0)))
+
+                    while not done and steps < MAX_STEPS_PER_EPISODE:
+                        agent.epsilon = epsilon
+                        action = agent.select_action(state, training=epsilon > 0.0)
+                        state, _reward, done, info = env.step(action)
+                        steps += 1
+                        completion_rate = int(info.get("flag_get", False))
+                        max_x = int(info.get("max_x_pos", info.get("x_pos", 0)))
+
+                    writer.writerow(
+                        {
+                            "episode": episode,
+                            "seed": eval_seed if eval_seed is not None else "",
+                            "completion_rate": completion_rate,
+                            "max_x": max_x,
+                            "steps": steps,
+                        }
+                    )
+                    csv_file.flush()
     finally:
         env.close()
 
     print(f"Evaluacion terminada en {EVAL_ENV_NAME}")
     print(f"Modelo: {model_path}")
+    print(f"Epsilon de evaluacion: {epsilon}")
     print(f"CSV guardado en: {output_path}")
 
 
@@ -149,6 +186,9 @@ def parse_args():
     parser.add_argument("--episodes", type=int, default=100)
     parser.add_argument("--output", default="results_eval_1_2.csv")
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--seeds", type=str, default=None)
+    parser.add_argument("--random_start_max", type=int, default=5)
+    parser.add_argument("--epsilon", type=float, default=0.05)
     return parser.parse_args()
 
 
@@ -156,10 +196,15 @@ if __name__ == "__main__":
     args = parse_args()
     if args.episodes <= 0:
         raise SystemExit("--episodes debe ser mayor que 0")
+    if args.epsilon < 0.0 or args.epsilon > 1.0:
+        raise SystemExit("--epsilon debe estar entre 0.0 y 1.0")
 
     evaluate(
         model_path=args.model_path,
         episodes=args.episodes,
         output=args.output,
         seed=args.seed,
+        seeds=parse_seed_list(args.seeds),
+        random_start_max=args.random_start_max,
+        epsilon=args.epsilon,
     )
