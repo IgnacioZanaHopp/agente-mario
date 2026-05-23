@@ -9,3 +9,5 @@ models/
 backups/
 error_log.txt
 analysis/*.csv
+STOP_AFTER_CURRENT_SEED.flag
+results_eval*.csv

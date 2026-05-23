@@ -13,6 +13,7 @@ Set-Location -Path $ProjectRoot
 
 $ConfigPath = Join-Path -Path $ProjectRoot -ChildPath "config.py"
 $ErrorLogPath = Join-Path -Path $ProjectRoot -ChildPath "error_log.txt"
+$StopAfterCurrentSeedFlagPath = Join-Path -Path $ProjectRoot -ChildPath "STOP_AFTER_CURRENT_SEED.flag"
 
 # Crear error_log.txt vacio al inicio.
 New-Item -Path $ErrorLogPath -ItemType File -Force | Out-Null
@@ -51,6 +52,13 @@ function Write-RunFailure {
 
     Add-Content -Path $ErrorLogPath -Value $LogLine -ErrorAction Stop
     Write-Host "WARNING: $LogLine" -ForegroundColor Red
+}
+
+function Stop-AfterCurrentSeedIfRequested {
+    if (Test-Path -Path $StopAfterCurrentSeedFlagPath -PathType Leaf) {
+        Write-Host "STOP_AFTER_CURRENT_SEED.flag detectado. Deteniendo cola después de la seed actual."
+        exit 0
+    }
 }
 
 function Update-ConfigForWorld {
@@ -150,10 +158,12 @@ foreach ($World in $Worlds) {
                 -Stage "evaluation" `
                 -ExitCode $EvalExitCode `
                 -Message "python evaluation.py fallo con el modelo: $($LatestModel.FullName)"
+            Stop-AfterCurrentSeedIfRequested
             continue
         }
 
         Write-Host "=== Mundo $($World.EnvName) | Seed $Seed | OK ===" -ForegroundColor Green
+        Stop-AfterCurrentSeedIfRequested
     }
 }
 
