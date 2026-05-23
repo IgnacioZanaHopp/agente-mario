@@ -1,13 +1,16 @@
 import argparse
 import csv
+import json
 import os
 import random
 import time
 from collections import deque
+from datetime import datetime, timezone
 
 import numpy as np
 import torch
 
+import config as config_module
 from agent import DQNAgent
 from config import (
     BEST_COMPLETED_MODEL_FILE,
@@ -28,9 +31,11 @@ from config import (
     EVALUATION_RANDOM_START_MAX,
     MAX_STEPS_PER_EPISODE,
     MIN_REPLAY_SIZE,
+    MODEL_CHECKPOINT_EVERY,
     MODEL_FILE,
     MODEL_OUTPUT_DIR,
     MODELS_DIR,
+    PERIODIC_MODEL_TEMPLATE,
     REQUIRE_CUDA_BY_DEFAULT,
     RESULTS_DIR,
     ROLLING_METRICS_WINDOW,
@@ -83,6 +88,65 @@ def build_evaluation_path(output_dir, agent_name, seed, episodes):
     seed_text = str(seed) if seed is not None else "none"
     filename = f"{agent_name}_seed{seed_text}_episodes{episodes}_eval.csv"
     return os.path.join(output_dir, filename)
+
+
+def ensure_new_file(path):
+    if os.path.exists(path):
+        raise FileExistsError(
+            f"No se sobrescribe archivo existente: {path}. "
+            "Usa un results_dir nuevo con version/mundo/seed/timestamp."
+        )
+
+
+def ensure_model_dir_is_new(model_output_dir):
+    if not os.path.isdir(model_output_dir):
+        return
+    existing_checkpoints = [
+        name for name in os.listdir(model_output_dir) if name.lower().endswith(".pth")
+    ]
+    if existing_checkpoints:
+        raise FileExistsError(
+            f"No se sobrescribe directorio de modelos con .pth existentes: "
+            f"{model_output_dir}. Usa DQN_MODEL_OUTPUT_DIR nuevo."
+        )
+
+
+def load_resume_weights(agent, checkpoint_path):
+    try:
+        checkpoint = torch.load(
+            checkpoint_path,
+            map_location=agent.device,
+            weights_only=False,
+        )
+    except TypeError:
+        checkpoint = torch.load(checkpoint_path, map_location=agent.device)
+
+    if not isinstance(checkpoint, dict):
+        raise ValueError(
+            "El checkpoint debe contener un state_dict o un diccionario de "
+            f"checkpoint: {checkpoint_path}"
+        )
+
+    if "policy_net" in checkpoint:
+        policy_state = checkpoint["policy_net"]
+        target_state = checkpoint.get("target_net", policy_state)
+        checkpoint_type = "full_agent_checkpoint"
+    else:
+        policy_state = checkpoint.get("state_dict", checkpoint)
+        target_state = policy_state
+        checkpoint_type = "policy_state_dict"
+
+    agent.policy_net.load_state_dict(policy_state)
+    agent.target_net.load_state_dict(target_state)
+    agent.target_net.eval()
+
+    return {
+        "checkpoint_type": checkpoint_type,
+        "loaded_policy": True,
+        "loaded_target": True,
+        "restored_replay_buffer": False,
+        "restored_optimizer": False,
+    }
 
 
 def parse_seed_list(seed_text):
@@ -312,11 +376,16 @@ def train(
     agent_name="dqn",
     output_dir=RESULTS_DIR,
     require_cuda=REQUIRE_CUDA_BY_DEFAULT,
+    resume_from=None,
+    resume_episode_offset=0,
 ):
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs(MODELS_DIR, exist_ok=True)
+    if agent_name == "dqn":
+        ensure_model_dir_is_new(MODEL_OUTPUT_DIR)
     os.makedirs(MODEL_OUTPUT_DIR, exist_ok=True)
     training_start_time = time.perf_counter()
+    start_time_iso = datetime.now(timezone.utc).isoformat()
     selected_device = torch.device(DEVICE)
     print(f"Entrenamiento {TRAINING_VERSION}")
     print_cuda_startup_diagnostics(selected_device, require_cuda=require_cuda)
@@ -325,6 +394,8 @@ def train(
     set_seed(seed, env)
     metrics_path = build_metrics_path(output_dir, agent_name, seed, episodes)
     evaluation_path = build_evaluation_path(output_dir, agent_name, seed, episodes)
+    ensure_new_file(metrics_path)
+    ensure_new_file(evaluation_path)
 
     if agent_name == "dqn":
         agent = DQNAgent(
@@ -334,6 +405,42 @@ def train(
         selected_device = agent.device
     else:
         agent = FSMAgent()
+
+    resume_metadata = {
+        "resumed": False,
+        "resume_from": "",
+        "previous_checkpoint_path": "",
+        "resume_episode_offset": int(resume_episode_offset),
+        "resume_note": "",
+    }
+    if resume_from:
+        if agent_name != "dqn":
+            raise ValueError("--resume_from solo esta soportado para agent=dqn")
+        resume_path = os.path.abspath(resume_from)
+        if not os.path.exists(resume_path):
+            raise FileNotFoundError(f"No existe checkpoint resume_from: {resume_path}")
+        loaded_metadata = load_resume_weights(agent, resume_path)
+        resume_metadata.update(loaded_metadata)
+        resume_metadata.update(
+            {
+                "resumed": True,
+                "resume_from": resume_path,
+                "previous_checkpoint_path": resume_path,
+                "resume_note": (
+                    "Continuacion desde pesos de red. Replay buffer nuevo; "
+                    "optimizer nuevo; no se restaura memoria de experiencia."
+                ),
+            }
+        )
+        print("Reanudacion desde checkpoint activada")
+        print(f"- checkpoint: {resume_path}")
+        print("- se cargaron pesos policy/target")
+        print("- replay buffer nuevo: si")
+        print("- optimizer nuevo: si")
+        print(
+            "- resume_episode_offset usado para epsilon: "
+            f"{int(resume_episode_offset)}"
+        )
 
     run_device_smoke_test(selected_device, require_cuda=require_cuda)
     global_env_steps = 0
@@ -357,6 +464,7 @@ def train(
     }
     best_completion_rate = 0.0
     best_avg_max_x = 0.0
+    best_eval_model_path = None
 
     with open(metrics_path, mode="w", newline="", encoding="utf-8") as file, open(
         evaluation_path,
@@ -462,7 +570,7 @@ def train(
                     agent.store_transition(*transition)
                     episode_transitions.append(transition)
                     global_env_steps += 1
-                    agent.decay_epsilon(episode)
+                    agent.decay_epsilon(episode + int(resume_episode_offset))
 
                     # Entrena con menor frecuencia para bajar correlacion entre
                     # updates consecutivos y estabilizar los targets del DQN.
@@ -650,6 +758,16 @@ def train(
                     best_metrics=best_metrics,
                 )
 
+                if (
+                    MODEL_CHECKPOINT_EVERY > 0
+                    and episode % MODEL_CHECKPOINT_EVERY == 0
+                ):
+                    checkpoint_path = PERIODIC_MODEL_TEMPLATE.format(
+                        episode=episode,
+                    )
+                    agent.save(checkpoint_path)
+                    print(f"Checkpoint periodico guardado en {checkpoint_path}")
+
             if agent_name == "dqn" and episode % 10 == 0:
                 print_cuda_episode_diagnostics(agent, episode)
                 agent.save(MODEL_FILE)
@@ -730,6 +848,93 @@ def train(
 
     env.close()
     total_training_time_seconds = time.perf_counter() - training_start_time
+    manifest_path = os.path.join(output_dir, "manifest.json")
+    manifest = {
+        "env_name": getattr(config_module, "ENV_NAME", ""),
+        "level_id": getattr(config_module, "LEVEL_ID", ""),
+        "training_version": getattr(config_module, "TRAINING_VERSION", ""),
+        "seed": seed,
+        "episodes": episodes,
+        "agent_name": agent_name,
+        "results_dir": output_dir,
+        "metrics_csv": metrics_path,
+        "evaluation_csv": evaluation_path,
+        "model_output_dir": MODEL_OUTPUT_DIR,
+        "model_file": MODEL_FILE if agent_name == "dqn" else "",
+        "best_checkpoint": best_eval_model_path or "",
+        "best_completion_rate": best_completion_rate,
+        "best_avg_max_x": best_avg_max_x,
+        "resumed": resume_metadata["resumed"],
+        "resume_from": resume_metadata["resume_from"],
+        "previous_checkpoint_path": resume_metadata["previous_checkpoint_path"],
+        "resume_episode_offset": resume_metadata["resume_episode_offset"],
+        "resume_metadata": resume_metadata,
+        "source_config_file": os.path.abspath(config_module.__file__),
+        "start_time": start_time_iso,
+        "end_time": datetime.now(timezone.utc).isoformat(),
+        "elapsed_training_time_seconds": total_training_time_seconds,
+        "hyperparameters": {
+            "learning_rate": getattr(config_module, "LEARNING_RATE", None),
+            "gamma": getattr(config_module, "GAMMA", None),
+            "batch_size": getattr(config_module, "BATCH_SIZE", None),
+            "replay_buffer_size": getattr(config_module, "REPLAY_BUFFER_SIZE", None),
+            "min_replay_size": getattr(config_module, "MIN_REPLAY_SIZE", None),
+            "train_every": getattr(config_module, "TRAIN_EVERY", None),
+            "target_update_freq": getattr(config_module, "TARGET_UPDATE_FREQ", None),
+            "epsilon_start": getattr(config_module, "EPSILON_START", None),
+            "epsilon_min": getattr(config_module, "EPSILON_MIN", None),
+            "epsilon_decay_episodes": getattr(
+                config_module,
+                "EPSILON_DECAY_EPISODES",
+                None,
+            ),
+            "x_position_reward_scale": getattr(
+                config_module,
+                "X_POSITION_REWARD_SCALE",
+                None,
+            ),
+            "level_complete_reward": getattr(
+                config_module,
+                "LEVEL_COMPLETE_REWARD",
+                None,
+            ),
+            "death_penalty": getattr(config_module, "DEATH_PENALTY", None),
+            "train_death_penalty": getattr(
+                config_module,
+                "TRAIN_DEATH_PENALTY",
+                None,
+            ),
+            "stagnation_penalty": getattr(
+                config_module,
+                "STAGNATION_PENALTY",
+                None,
+            ),
+            "stagnation_min_steps": getattr(
+                config_module,
+                "STAGNATION_MIN_STEPS",
+                None,
+            ),
+            "curriculum_enabled": getattr(config_module, "CURRICULUM_ENABLED", None),
+            "curriculum_phase1_x_target": getattr(
+                config_module,
+                "CURRICULUM_PHASE1_X_TARGET",
+                None,
+            ),
+            "curriculum_switch_avg_max_x": getattr(
+                config_module,
+                "CURRICULUM_SWITCH_AVG_MAX_X",
+                None,
+            ),
+            "success_replay_max_ratio": getattr(
+                config_module,
+                "SUCCESS_REPLAY_MAX_RATIO",
+                None,
+            ),
+        },
+    }
+    with open(manifest_path, "w", encoding="utf-8") as manifest_file:
+        json.dump(manifest, manifest_file, indent=2, sort_keys=True)
+        manifest_file.write("\n")
     print(
         "Tiempo total de entrenamiento: "
         f"{format_duration(total_training_time_seconds)} "
@@ -737,6 +942,7 @@ def train(
     )
     print(f"Metricas guardadas en {metrics_path}")
     print(f"Evaluaciones guardadas en {evaluation_path}")
+    print(f"Manifest guardado en {manifest_path}")
     return metrics_path
 
 
@@ -817,6 +1023,21 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=str, default=RESULTS_DIR)
     parser.add_argument("--validate_csv", type=str, default=None)
     parser.add_argument(
+        "--resume_from",
+        type=str,
+        default=None,
+        help="Checkpoint .pth desde el que se cargan pesos policy/target.",
+    )
+    parser.add_argument(
+        "--resume_episode_offset",
+        type=int,
+        default=0,
+        help=(
+            "Episodios previos usados para continuar el calendario de epsilon. "
+            "--episodes sigue significando episodios adicionales de esta etapa."
+        ),
+    )
+    parser.add_argument(
         "--require_cuda",
         action="store_true",
         default=REQUIRE_CUDA_BY_DEFAULT,
@@ -827,6 +1048,8 @@ if __name__ == "__main__":
     if args.validate_csv:
         validate_training_run(args.validate_csv)
     elif args.seeds:
+        if args.resume_from:
+            raise SystemExit("--resume_from no se permite junto con --seeds")
         run_multi_seed(
             seeds=parse_seed_list(args.seeds),
             episodes=args.episodes,
@@ -843,4 +1066,6 @@ if __name__ == "__main__":
             agent_name=args.agent,
             output_dir=args.output,
             require_cuda=args.require_cuda,
+            resume_from=args.resume_from,
+            resume_episode_offset=args.resume_episode_offset,
         )

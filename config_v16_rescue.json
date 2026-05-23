@@ -1,0 +1,18 @@
+{
+  "training_version": "v16_rescue",
+  "method": "DQN vanilla",
+  "notes": [
+    "Conservador respecto de las corridas historicas con reward positivo.",
+    "No usa Double DQN, Dueling DQN, PER, Rainbow, imitation learning ni heuristicas ocultas en la politica.",
+    "El curriculum conserva el umbral desbloqueado de 400 para pasar a fase 2."
+  ],
+  "defaults": {
+    "DQN_LEARNING_RATE": "5e-5",
+    "DQN_TRAIN_DEATH_PENALTY": "6.0",
+    "DQN_STAGNATION_PENALTY": "4.0",
+    "DQN_EPSILON_DECAY_EPISODES": "50000",
+    "DQN_CURRICULUM_SWITCH_AVG_MAX_X": "400.0",
+    "DQN_EPSILON_MIN": "0.05",
+    "DQN_X_POSITION_REWARD_SCALE": "0.1"
+  }
+}
