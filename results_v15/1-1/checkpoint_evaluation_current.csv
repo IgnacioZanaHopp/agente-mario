@@ -1,0 +1,6 @@
+env_name,seed,checkpoint_path,checkpoint_name,eval_episodes,epsilon,completion_rate,completed_count,avg_reward,avg_steps,avg_x_pos,max_x_pos,death_rate
+SuperMarioBros-1-1-v0,42,models\v15\1-1\best_eval_model_seed_42.pth,best_eval_model_seed_42.pth,50,0.0,0.0,0,9.716000000000019,229.0,1950.0,1950,1.0
+SuperMarioBros-1-1-v0,42,models\v15\1-1\dqn_mario_best_completed.pth,dqn_mario_best_completed.pth,50,0.0,0.0,0,6.799400000000016,343.0,1412.0,1412,1.0
+SuperMarioBros-1-1-v0,42,models\v15\1-1\dqn_mario_best_max_x.pth,dqn_mario_best_max_x.pth,50,0.0,0.0,0,6.799400000000016,343.0,1412.0,1412,1.0
+SuperMarioBros-1-1-v0,42,models\v15\1-1\dqn_mario_best_reward.pth,dqn_mario_best_reward.pth,50,0.0,0.0,0,6.799400000000016,343.0,1412.0,1412,1.0
+SuperMarioBros-1-1-v0,42,models\v15\1-1\dqn_mario_latest.pth,dqn_mario_latest.pth,50,0.0,0.0,0,4.476999999999341,2005.0,1285.0,1285,1.0
