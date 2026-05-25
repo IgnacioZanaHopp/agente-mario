@@ -1,0 +1,63 @@
+{
+  "training_version": "v17_faststart",
+  "method": "DQN vanilla",
+  "status": "prepared_not_run",
+  "active_code_support": {
+    "dynamic_reward_phases": false,
+    "reason": "El train.py actual no aplica penalizaciones dinamicas por fase sin modificar codigo de entrenamiento. Para no afectar corridas activas, v17_faststart usa valores fijos conservadores."
+  },
+  "academic_constraints": [
+    "CNN tipo Atari",
+    "Experience Replay uniforme",
+    "Target Network",
+    "Huber Loss",
+    "Gradient Clipping",
+    "Epsilon-greedy",
+    "Sin Double DQN",
+    "Sin Dueling DQN",
+    "Sin Prioritized Experience Replay",
+    "Sin Rainbow",
+    "Sin imitation learning",
+    "Sin heuristicas ocultas en la politica"
+  ],
+  "fixed_faststart_defaults": {
+    "DQN_LEARNING_RATE": "5e-5",
+    "DQN_TRAIN_DEATH_PENALTY": "4.0",
+    "DQN_STAGNATION_PENALTY": "2.0",
+    "DQN_EPSILON_DECAY_EPISODES": "50000",
+    "DQN_CURRICULUM_SWITCH_AVG_MAX_X": "400.0",
+    "DQN_EPSILON_MIN": "0.05",
+    "DQN_X_POSITION_REWARD_SCALE": "0.1",
+    "DQN_MODEL_CHECKPOINT_EVERY": "5000",
+    "DQN_SAVE_COMPLETED_CHECKPOINTS": "0"
+  },
+  "intended_phase_design_if_later_implemented": {
+    "phase_1": {
+      "condition": "effective_episode < 10000 or recent_avg_max_x < 800",
+      "train_death_penalty": 3.0,
+      "stagnation_penalty": 1.5,
+      "goal": "exploracion inicial con castigo bajo"
+    },
+    "phase_2": {
+      "condition": "recent_avg_max_x entre 800 y 1400",
+      "train_death_penalty": 5.0,
+      "stagnation_penalty": 3.0,
+      "goal": "consolidar avance sin castigo excesivo"
+    },
+    "phase_3": {
+      "condition": "recent_avg_max_x > 1400 or effective_episode > 20000",
+      "train_death_penalty": 6.0,
+      "stagnation_penalty": 4.0,
+      "goal": "refinar completacion sin reward hacking"
+    }
+  },
+  "output_layout": {
+    "results_dir": "results_v17_faststart/<world>/seed<seed>/<timestamp>",
+    "model_dir": "models/v17_faststart/<world>/seed<seed>/<timestamp>"
+  },
+  "notes": [
+    "No agrega recompensas por acciones especificas.",
+    "No agrega reglas manuales de salto o movimiento.",
+    "Mantiene recompensa defendible basada en progreso horizontal, meta, muerte y estancamiento ya existentes."
+  ]
+}

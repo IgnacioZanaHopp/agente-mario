@@ -164,6 +164,16 @@ function Add-DecisionRow {
     }
 }
 
+function Set-ObjectProperty {
+    param(
+        [Parameter(Mandatory = $true)][object]$Object,
+        [Parameter(Mandatory = $true)][string]$Name,
+        [AllowNull()][object]$Value
+    )
+
+    $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
+}
+
 $LevelId = Get-LevelId -Name $EnvName
 $EffectiveStageEpisodes = $StageEpisodes
 if ($EffectiveStageEpisodes -le 0) {
@@ -256,15 +266,15 @@ foreach ($Seed in $Seeds) {
     $ManifestPath = Join-Path $ResultsDir "manifest.json"
     if (Test-Path -Path $ManifestPath -PathType Leaf) {
         $Manifest = Get-Content -Path $ManifestPath -Raw | ConvertFrom-Json
-        $Manifest.best_checkpoint = $Best.checkpoint_path
-        $Manifest.best_completion_rate = $BestCompletionRate
-        $Manifest.checkpoint_evaluation_csv = $EvalCsv
-        $Manifest.rescue_stage_episodes = $EffectiveStageEpisodes
-        $Manifest.rescue_stage_additional_episodes = $Episodes
-        $Manifest.rescue_resume_from = $ResumeFrom
-        $Manifest.rescue_resume_episode_offset = $ResumeEpisodeOffset
-        $Manifest.rescue_decision = $DecisionInfo.Decision
-        $Manifest.rescue_decision_reason = $DecisionInfo.Reason
+        Set-ObjectProperty -Object $Manifest -Name "best_checkpoint" -Value $Best.checkpoint_path
+        Set-ObjectProperty -Object $Manifest -Name "best_completion_rate" -Value $BestCompletionRate
+        Set-ObjectProperty -Object $Manifest -Name "checkpoint_evaluation_csv" -Value $EvalCsv
+        Set-ObjectProperty -Object $Manifest -Name "rescue_stage_episodes" -Value $EffectiveStageEpisodes
+        Set-ObjectProperty -Object $Manifest -Name "rescue_stage_additional_episodes" -Value $Episodes
+        Set-ObjectProperty -Object $Manifest -Name "rescue_resume_from" -Value $ResumeFrom
+        Set-ObjectProperty -Object $Manifest -Name "rescue_resume_episode_offset" -Value $ResumeEpisodeOffset
+        Set-ObjectProperty -Object $Manifest -Name "rescue_decision" -Value $DecisionInfo.Decision
+        Set-ObjectProperty -Object $Manifest -Name "rescue_decision_reason" -Value $DecisionInfo.Reason
         $Manifest | ConvertTo-Json -Depth 8 | Set-Content -Path $ManifestPath -Encoding UTF8
     }
 
