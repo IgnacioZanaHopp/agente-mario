@@ -10,7 +10,7 @@ param(
     [int]$EvalEpisodes = 50,
     [double]$Epsilon = 0.0,
     [string]$Version = "v18_rebuild_v14_25k",
-    [string]$DecisionCsv = "analysis\v18_rebuild_v14_25k_decisions.csv",
+    [string]$DecisionCsv = "analysis\v18_rebuild_v14_25k_decisions_seed{seed}_{timestamp}.csv",
     [string]$ResumeFrom = "",
     [int]$ResumeEpisodeOffset = 0
 )
@@ -153,6 +153,35 @@ function Add-DecisionRow {
     }
 }
 
+function Get-DecisionCsvForSeed {
+    param(
+        [Parameter(Mandatory = $true)][string]$CsvPattern,
+        [Parameter(Mandatory = $true)][int]$Seed,
+        [Parameter(Mandatory = $true)][string]$Timestamp
+    )
+
+    $ResolvedPath = $CsvPattern.Replace("{seed}", [string]$Seed).Replace("{timestamp}", $Timestamp)
+    if ($ResolvedPath -ne $CsvPattern) {
+        return $ResolvedPath
+    }
+
+    $Parent = Split-Path -Parent $CsvPattern
+    $Leaf = Split-Path -Leaf $CsvPattern
+    $BaseName = [System.IO.Path]::GetFileNameWithoutExtension($Leaf)
+    $Extension = [System.IO.Path]::GetExtension($Leaf)
+    if ([string]::IsNullOrWhiteSpace($Parent)) {
+        $Parent = "analysis"
+    }
+    if ([string]::IsNullOrWhiteSpace($BaseName)) {
+        $BaseName = "v18_rebuild_v14_25k_decisions"
+    }
+    if ([string]::IsNullOrWhiteSpace($Extension)) {
+        $Extension = ".csv"
+    }
+
+    return (Join-Path $Parent ("{0}_seed{1}_{2}{3}" -f $BaseName, $Seed, $Timestamp, $Extension))
+}
+
 function Set-ObjectProperty {
     param(
         [Parameter(Mandatory = $true)][object]$Object,
@@ -174,6 +203,7 @@ foreach ($Seed in $Seeds) {
     $ResultsDir = Join-Path $ProjectRoot ("results_$Version\$LevelId\seed$Seed\$Timestamp")
     $ModelDir = Join-Path $ProjectRoot ("models\$Version\$LevelId\seed$Seed\$Timestamp")
     $EvalCsv = Join-Path $ResultsDir "checkpoint_evaluation.csv"
+    $DecisionCsvForSeed = Get-DecisionCsvForSeed -CsvPattern $DecisionCsv -Seed $Seed -Timestamp $Timestamp
 
     if (Test-Path -Path $ResultsDir) {
         throw "No se sobrescribe results_dir existente: $ResultsDir"
@@ -199,6 +229,7 @@ foreach ($Seed in $Seeds) {
     Write-Host "=== v18_rebuild_v14_25k | env=$EnvName | seed=$Seed | episodes=$Episodes | stage=$EffectiveStageEpisodes | timestamp=$Timestamp ===" -ForegroundColor Cyan
     Write-Host "Results: $ResultsDir"
     Write-Host "Models:  $ModelDir"
+    Write-Host "Decision CSV: $DecisionCsvForSeed"
     if (-not [string]::IsNullOrWhiteSpace($ResumeFrom)) {
         Write-Host "ResumeFrom: $ResumeFrom"
         Write-Host "ResumeEpisodeOffset: $ResumeEpisodeOffset"
@@ -243,7 +274,7 @@ foreach ($Seed in $Seeds) {
     $DecisionInfo = Get-Decision -StageEpisodes $EffectiveStageEpisodes -BestCompletionRate $BestCompletionRate
 
     Add-DecisionRow `
-        -CsvPath $DecisionCsv `
+        -CsvPath $DecisionCsvForSeed `
         -RunEnvName $EnvName `
         -Seed $Seed `
         -StageEpisodes $EffectiveStageEpisodes `

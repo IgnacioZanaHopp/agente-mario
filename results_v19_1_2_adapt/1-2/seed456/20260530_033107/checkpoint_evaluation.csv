@@ -1,0 +1,16 @@
+env_name,seed,checkpoint_path,checkpoint_name,eval_episodes,epsilon,completion_rate,completed_count,avg_reward,avg_steps,avg_x_pos,max_x_pos,death_rate
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_50000.pth,dqn_mario_episode_50000.pth,50,0.05,0.28,14,11.73526000000001,328.64,1762.96,3161,0.72
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_latest.pth,dqn_mario_latest.pth,50,0.05,0.28,14,11.73526000000001,328.64,1762.96,3161,0.72
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_40000.pth,dqn_mario_episode_40000.pth,50,0.05,0.2,10,10.730779999999983,659.42,1786.1,3161,0.8
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_35000.pth,dqn_mario_episode_35000.pth,50,0.05,0.16,8,10.294779999999903,649.62,1779.16,3161,0.84
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_45000.pth,dqn_mario_episode_45000.pth,50,0.05,0.08,4,8.634160000000023,260.34,1530.6,3161,0.92
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\best_eval_model_seed_456.pth,best_eval_model_seed_456.pth,50,0.05,0.06,3,7.5044799999999885,316.52,1355.16,3161,0.94
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_25000.pth,dqn_mario_episode_25000.pth,50,0.05,0.0,0,8.006939999999963,571.06,1653.1,2470,1.0
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_30000.pth,dqn_mario_episode_30000.pth,50,0.05,0.0,0,7.118040000000021,514.76,1457.22,2675,1.0
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_best_completed.pth,dqn_mario_best_completed.pth,50,0.05,0.0,0,6.782639999999914,552.36,1411.86,2313,1.0
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_best_max_x.pth,dqn_mario_best_max_x.pth,50,0.05,0.0,0,6.782639999999914,552.36,1411.86,2313,1.0
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_best_reward.pth,dqn_mario_best_reward.pth,50,0.05,0.0,0,6.782639999999914,552.36,1411.86,2313,1.0
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_20000.pth,dqn_mario_episode_20000.pth,50,0.05,0.0,0,6.422880000000001,324.32,1297.6,2135,1.0
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_10000.pth,dqn_mario_episode_10000.pth,50,0.05,0.0,0,5.100580000000004,603.42,1093.04,2156,1.0
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_15000.pth,dqn_mario_episode_15000.pth,50,0.05,0.0,0,5.122400000000004,364.6,1049.92,2130,1.0
+SuperMarioBros-1-2-v0,456,models\v19_1_2_adapt\1-2\seed456\20260530_033107\dqn_mario_episode_5000.pth,dqn_mario_episode_5000.pth,50,0.05,0.0,0,3.56962000000003,646.08,826.5,1338,1.0

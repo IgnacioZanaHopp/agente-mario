@@ -1,0 +1,11 @@
+env_name,seed,checkpoint_path,checkpoint_name,eval_episodes,epsilon,completion_rate,completed_count,avg_reward,avg_steps,avg_x_pos,max_x_pos,death_rate
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\best_eval_model_seed_456.pth,best_eval_model_seed_456.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_episode_25000.pth,dqn_mario_episode_25000.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_latest.pth,dqn_mario_latest.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_episode_20000.pth,dqn_mario_episode_20000.pth,50,0.05,0.3,15,14.137200000000021,289.3,2197.86,3161,0.7
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_episode_15000.pth,dqn_mario_episode_15000.pth,50,0.05,0.0,0,6.186560000000005,166.04,1199.82,2756,1.0
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_best_completed.pth,dqn_mario_best_completed.pth,50,0.05,0.0,0,4.950040000000002,152.56,977.64,2025,1.0
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_best_max_x.pth,dqn_mario_best_max_x.pth,50,0.05,0.0,0,4.950040000000002,152.56,977.64,2025,1.0
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_best_reward.pth,dqn_mario_best_reward.pth,50,0.05,0.0,0,4.950040000000002,152.56,977.64,2025,1.0
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_episode_10000.pth,dqn_mario_episode_10000.pth,50,0.05,0.0,0,1.4161600000001735,1819.24,649.06,898,1.0
+SuperMarioBros-1-1-v0,456,models\v18_rebuild_v14_25k\1-1\seed456\20260526_012837\dqn_mario_episode_5000.pth,dqn_mario_episode_5000.pth,50,0.05,0.0,0,1.8821200000000102,272.38,425.44,1126,1.0
