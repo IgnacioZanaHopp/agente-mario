@@ -36,6 +36,13 @@ def _level_id_from_env(env_name):
     return env_name
 
 
+def _world_name_from_level(level_id):
+    level_text = str(level_id).strip()
+    if not level_text:
+        return "Mundo desconocido"
+    return f"Mundo {level_text}"
+
+
 def _epsilon_decay_episodes(default, epsilon_min):
     explicit_value = os.getenv("DQN_EPSILON_DECAY_EPISODES")
     if explicit_value is not None:
@@ -58,6 +65,8 @@ TRAINING_VERSION = _env_str("DQN_TRAINING_VERSION", "v16_rescue")
 # Configuracion general del entorno
 ENV_NAME = _env_str("DQN_ENV_NAME", "SuperMarioBros-1-1-v0")
 LEVEL_ID = _env_str("DQN_LEVEL_ID", _level_id_from_env(ENV_NAME))
+WORLD_NAME = _env_str("DQN_WORLD_NAME", _world_name_from_level(LEVEL_ID))
+RUN_NAME = _env_str("DQN_RUN_NAME", WORLD_NAME)
 FRAME_SIZE = 84
 FRAME_STACK = 4
 FRAME_SKIP = 4
@@ -129,7 +138,8 @@ RUN_TIMESTAMP = _env_str("DQN_RUN_TIMESTAMP", "manual")
 RESULTS_DIR = _env_str(
     "DQN_RESULTS_DIR",
     os.path.join(
-        f"results_{TRAINING_VERSION}",
+        "results",
+        TRAINING_VERSION,
         LEVEL_ID,
         f"seed{DEFAULT_SEED}",
         RUN_TIMESTAMP,

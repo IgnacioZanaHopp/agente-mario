@@ -39,6 +39,7 @@ from config import (
     REQUIRE_CUDA_BY_DEFAULT,
     RESULTS_DIR,
     ROLLING_METRICS_WINDOW,
+    RUN_NAME,
     SAVE_COMPLETED_CHECKPOINTS,
     STAGNATION_AVG_X_DELTA_THRESHOLD,
     STAGNATION_MIN_STEPS,
@@ -49,6 +50,7 @@ from config import (
     TRAIN_DEATH_PENALTY,
     TRAIN_EVERY,
     TRAINING_VERSION,
+    WORLD_NAME,
 )
 from environment import make_mario_env
 from fsm_agent import FSMAgent
@@ -387,7 +389,7 @@ def train(
     training_start_time = time.perf_counter()
     start_time_iso = datetime.now(timezone.utc).isoformat()
     selected_device = torch.device(DEVICE)
-    print(f"Entrenamiento {TRAINING_VERSION}")
+    print(f"Entrenamiento {RUN_NAME} ({TRAINING_VERSION})")
     print_cuda_startup_diagnostics(selected_device, require_cuda=require_cuda)
 
     env = make_mario_env(render=render)
@@ -852,6 +854,8 @@ def train(
     manifest = {
         "env_name": getattr(config_module, "ENV_NAME", ""),
         "level_id": getattr(config_module, "LEVEL_ID", ""),
+        "world_name": getattr(config_module, "WORLD_NAME", ""),
+        "run_name": getattr(config_module, "RUN_NAME", ""),
         "training_version": getattr(config_module, "TRAINING_VERSION", ""),
         "seed": seed,
         "episodes": episodes,

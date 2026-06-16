@@ -15,18 +15,22 @@ No usa Gymnasium ni la API `terminated/truncated`.
 
 ```text
 proyecto-dqn-mario/
-├── environment.py
-├── agent.py
-├── fsm_agent.py
-├── train.py
-├── evaluation.py
-├── config.py
-├── play.py
-├── requirements.txt
-├── README.md
-├── results/
-└── models/
+|-- environment.py
+|-- agent.py
+|-- fsm_agent.py
+|-- train.py
+|-- evaluation.py
+|-- config.py
+|-- play.py
+|-- requirements.txt
+|-- README.md
+|-- models/
+|-- results/
+|-- tests/
+`-- Archivo_Historico/
 ```
+
+`Archivo_Historico/` contiene material historico o auxiliar que no forma parte de la estructura principal descrita en el documento del proyecto.
 
 ## Instalacion
 
@@ -65,21 +69,21 @@ Para entrenar mostrando la ventana del juego:
 python train.py --render
 ```
 
-Tambien se puede fijar una semilla, elegir el agente y cambiar la carpeta
-de salida:
+Tambien se puede fijar una semilla, elegir el agente y cambiar la carpeta de salida:
 
 ```bash
 python train.py --agent dqn --episodes 50 --seed 42 --output results
 python train.py --agent fsm --episodes 50 --seed 42 --output results
 ```
 
-Durante el entrenamiento se generan:
+En el repo limpio, la evidencia final queda organizada asi:
 
-- `results_v15/<nivel>/dqn_seed42_episodes50.csv`: metricas por episodio para una ejecucion DQN.
-- `results/fsm_seed42_episodes50.csv`: metricas por episodio para una ejecucion FSM.
-- `models/v15/<nivel>/dqn_mario_latest.pth`: ultimo checkpoint del modelo.
-- `models/v15/<nivel>/dqn_mario_best_max_x.pth`: mejor checkpoint por progreso horizontal.
-- `models/v15/<nivel>/best_eval_model_seed_<seed>.pth`: mejor modelo segun evaluacion periodica.
+- `results/mundo_1_1/`: resultados finales del Mundo 1-1.
+- `results/mundo_1_2/`: resultados finales del Mundo 1-2.
+- `results/baseline/`: metricas del agente FSM.
+- `models/mundo_1_1/`: checkpoints DQN del Mundo 1-1.
+- `models/mundo_1_2/`: checkpoints DQN del Mundo 1-2.
+- `models/final_reported/`: pesos finales citados en el documento.
 
 El agente FSM no guarda modelo porque no usa red neuronal.
 
@@ -106,7 +110,7 @@ python play.py
 Tambien se puede indicar otro archivo de modelo:
 
 ```bash
-python play.py --model models/v15/1-2/dqn_mario_latest.pth --episodes 3
+python play.py --model models/mundo_1_2/1-2/seed123/20260529_132239/dqn_mario_latest.pth --episodes 3
 ```
 
 ## Ejecutar agente FSM
@@ -131,12 +135,9 @@ Los hiperparametros principales estan centralizados en `config.py`:
 - carpeta de resultados mediante `DQN_RESULTS_DIR`
 - curriculum mediante `DQN_CURRICULUM_PHASE1_X_TARGET` y `DQN_CURRICULUM_SWITCH_AVG_MAX_X`
 
-Para el entrenamiento actual en `SuperMarioBros-1-2-v0`, el paso a fase 2 usa por defecto
-`DQN_CURRICULUM_SWITCH_AVG_MAX_X=400.0`, de forma que el curriculum no quede bloqueado
-por exigir una media cercana al limite artificial de la fase 1.
+Para el entrenamiento actual en `SuperMarioBros-1-2-v0`, el paso a fase 2 usa por defecto `DQN_CURRICULUM_SWITCH_AVG_MAX_X=400.0`, de forma que el curriculum no quede bloqueado por exigir una media cercana al limite artificial de la fase 1.
 
-Los checkpoints por cada episodio completado estan desactivados por defecto para no llenar
-el disco. Si se necesitan, se pueden reactivar con:
+Los checkpoints por cada episodio completado estan desactivados por defecto para no llenar el disco. Si se necesitan, se pueden reactivar con:
 
 ```bash
 set DQN_SAVE_COMPLETED_CHECKPOINTS=1

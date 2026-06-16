@@ -1,0 +1,11 @@
+env_name,seed,checkpoint_path,checkpoint_name,eval_episodes,epsilon,completion_rate,completed_count,avg_reward,avg_steps,avg_x_pos,max_x_pos,death_rate
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_episode_25000.pth,dqn_mario_episode_25000.pth,50,0.05,0.58,29,19.389980000000016,352.62,2700.48,3161,0.42
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_latest.pth,dqn_mario_latest.pth,50,0.05,0.58,29,19.389980000000016,352.62,2700.48,3161,0.42
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\best_eval_model_seed_42.pth,best_eval_model_seed_42.pth,50,0.05,0.44,22,15.559659999999997,256.74,2195.68,3161,0.56
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_episode_20000.pth,dqn_mario_episode_20000.pth,50,0.05,0.14,7,11.684299999999993,215.0,2012.78,3161,0.86
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_best_completed.pth,dqn_mario_best_completed.pth,50,0.05,0.0,0,7.62236000000003,220.64,1508.3,2475,1.0
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_best_max_x.pth,dqn_mario_best_max_x.pth,50,0.05,0.0,0,7.62236000000003,220.64,1508.3,2475,1.0
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_best_reward.pth,dqn_mario_best_reward.pth,50,0.05,0.0,0,7.62236000000003,220.64,1508.3,2475,1.0
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_episode_15000.pth,dqn_mario_episode_15000.pth,50,0.05,0.0,0,6.188180000000025,202.22,1227.28,2226,1.0
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_episode_5000.pth,dqn_mario_episode_5000.pth,50,0.05,0.0,0,2.4780400000001275,1304.36,723.2,1789,1.0
+SuperMarioBros-1-1-v0,42,models\mundo_1_1\1-1\seed42\20260524_132614\dqn_mario_episode_10000.pth,dqn_mario_episode_10000.pth,50,0.05,0.0,0,1.5475600000001952,1799.24,671.58,898,1.0
