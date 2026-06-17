@@ -14,3 +14,4 @@ results_eval*.csv
 Archivo_Historico/
 .vscode/
 mario_analytics.db
+pdf_extract.txt

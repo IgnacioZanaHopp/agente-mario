@@ -17,6 +17,7 @@ from typing import Iterator, Optional
 
 import pandas as pd
 import streamlit as st
+import altair as alt
 
 
 DB_PATH = Path("mario_analytics.db")
@@ -37,39 +38,217 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+    :root {
+        --bg: #080b10;
+        --surface: #10151f;
+        --surface-2: #151c29;
+        --surface-3: #1d2736;
+        --line: #2b3648;
+        --text: #f8fafc;
+        --muted: #9aa7b8;
+        --soft: #cbd5e1;
+        --red: #f43f5e;
+        --blue: #38bdf8;
+        --green: #34d399;
+        --amber: #f59e0b;
+    }
+    html, body, [data-testid="stAppViewContainer"] {
+        background: var(--bg);
+        color: var(--text);
+    }
+    [data-testid="stHeader"] {
+        background: rgba(8, 11, 16, 0.82);
+        backdrop-filter: blur(10px);
+    }
     .block-container {
-        padding-top: 1.25rem;
+        padding-top: 1.1rem;
         padding-bottom: 2rem;
-        max-width: 1440px;
+        max-width: 1480px;
+    }
+    [data-testid="stSidebar"] {
+        background: #111620;
+        border-right: 1px solid var(--line);
+    }
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3,
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] p {
+        color: var(--text);
+    }
+    div[data-baseweb="select"] > div {
+        background: #0b1018;
+        border: 1px solid #344154;
+        border-radius: 8px;
+        color: var(--text);
+        min-height: 44px;
+    }
+    [data-testid="stTabs"] button {
+        color: var(--soft);
+        font-weight: 650;
+    }
+    [data-testid="stTabs"] button[aria-selected="true"] {
+        color: var(--text);
+    }
+    [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
+        background-color: var(--red);
     }
     [data-testid="stMetric"] {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--surface);
+        border: 1px solid var(--line);
         border-radius: 8px;
         padding: 1rem 1rem 0.85rem 1rem;
     }
     [data-testid="stMetricValue"] {
-        color: #0f172a;
+        color: var(--text);
         font-size: 1.75rem;
         font-weight: 700;
     }
     [data-testid="stMetricLabel"] {
-        color: #475569;
+        color: var(--muted);
         font-weight: 650;
     }
-    .hero-copy {
-        color: #475569;
-        font-size: 1rem;
-        line-height: 1.45;
+    [data-testid="stDataFrame"],
+    [data-testid="stTable"] {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+    }
+    .hero-panel {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background:
+            linear-gradient(110deg, rgba(244,63,94,0.16), rgba(56,189,248,0.08) 48%, rgba(52,211,153,0.08)),
+            var(--surface);
+        padding: 1.35rem 1.45rem;
+        margin-bottom: 1rem;
+    }
+    .eyebrow {
+        color: var(--blue);
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
         margin-bottom: 0.35rem;
     }
+    .hero-title {
+        color: var(--text);
+        font-size: 2rem;
+        line-height: 1.1;
+        font-weight: 800;
+        margin: 0 0 0.45rem 0;
+    }
+    .hero-copy {
+        color: var(--soft);
+        font-size: 1rem;
+        line-height: 1.45;
+        margin: 0;
+        max-width: 920px;
+    }
+    .context-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+        margin-top: 1rem;
+    }
+    .pill {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--line);
+        background: rgba(8, 11, 16, 0.72);
+        border-radius: 999px;
+        color: var(--soft);
+        font-size: 0.84rem;
+        font-weight: 700;
+        padding: 0.38rem 0.68rem;
+    }
+    .evidence-strip {
+        border-left: 4px solid var(--blue);
+        border-radius: 8px;
+        background: rgba(56,189,248,0.11);
+        border-top: 1px solid rgba(56,189,248,0.22);
+        border-right: 1px solid rgba(56,189,248,0.22);
+        border-bottom: 1px solid rgba(56,189,248,0.22);
+        color: var(--soft);
+        padding: 0.95rem 1rem;
+        margin: 0.5rem 0 1rem 0;
+        line-height: 1.45;
+    }
+    .metric-card {
+        min-height: 146px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        padding: 1rem 1.05rem;
+        position: relative;
+        overflow: hidden;
+    }
+    .metric-card::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 3px;
+        background: var(--accent);
+    }
+    .metric-label {
+        color: var(--muted);
+        font-size: 0.82rem;
+        font-weight: 750;
+        line-height: 1.25;
+        min-height: 2.1rem;
+        margin-bottom: 0.7rem;
+    }
+    .metric-value {
+        color: var(--text);
+        font-size: 2rem;
+        line-height: 1.05;
+        font-weight: 850;
+        margin-bottom: 0.65rem;
+        overflow-wrap: anywhere;
+    }
+    .metric-caption {
+        color: var(--muted);
+        font-size: 0.78rem;
+        line-height: 1.35;
+    }
+    .accent-red { --accent: var(--red); }
+    .accent-blue { --accent: var(--blue); }
+    .accent-green { --accent: var(--green); }
+    .accent-amber { --accent: var(--amber); }
+    .mini-card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface-2);
+        padding: 0.9rem 1rem;
+        min-height: 102px;
+    }
+    .mini-label {
+        color: var(--muted);
+        font-size: 0.78rem;
+        font-weight: 700;
+        margin-bottom: 0.35rem;
+    }
+    .mini-value {
+        color: var(--text);
+        font-size: 1.35rem;
+        font-weight: 800;
+    }
     .section-copy {
-        color: #64748b;
+        color: var(--muted);
         font-size: 0.95rem;
         line-height: 1.45;
     }
+    .section-panel {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        padding: 1.1rem 1.15rem;
+        margin-bottom: 1rem;
+    }
     .audit-note {
-        color: #64748b;
+        color: var(--muted);
         font-size: 0.88rem;
     }
     </style>
@@ -430,7 +609,7 @@ def build_agent_benchmark(
 
     benchmark = pd.DataFrame(rows)
     benchmark["FSM"] = benchmark["KPI"].map(fsm_values)
-    benchmark["Fuente FSM"] = "Promedio estable / baseline reglas"
+    benchmark["Fuente FSM"] = "Historico baseline reglas"
     return benchmark, notes
 
 
@@ -597,10 +776,156 @@ def formal_percent(value: float | int | None) -> str:
     return f"{float(value) * 100.0:.2f}%"
 
 
+def render_metric_card(
+    label: str,
+    value: str,
+    caption: str,
+    accent: str = "accent-blue",
+) -> None:
+    st.markdown(
+        f"""
+        <div class="metric-card {accent}">
+            <div class="metric-label">{label}</div>
+            <div class="metric-value">{value}</div>
+            <div class="metric-caption">{caption}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_mini_card(label: str, value: str) -> None:
+    st.markdown(
+        f"""
+        <div class="mini-card">
+            <div class="mini-label">{label}</div>
+            <div class="mini-value">{value}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def chart_frame(data: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     if data.empty:
         return pd.DataFrame()
     return data.set_index("episode")[columns]
+
+
+def styled_line_chart(
+    data: pd.DataFrame,
+    y_column: str,
+    y_title: str,
+    color: str = "#38bdf8",
+    height: int = 290,
+) -> None:
+    if data.empty or y_column not in data.columns:
+        st.info("No hay datos suficientes para este grafico.")
+        return
+
+    chart_data = data[["episode", y_column]].dropna().copy()
+    chart = (
+        alt.Chart(chart_data)
+        .mark_line(color=color, strokeWidth=2.8)
+        .encode(
+            x=alt.X("episode:Q", title="Episodio"),
+            y=alt.Y(f"{y_column}:Q", title=y_title),
+            tooltip=[
+                alt.Tooltip("episode:Q", title="Episodio", format=",.0f"),
+                alt.Tooltip(f"{y_column}:Q", title=y_title, format=",.2f"),
+            ],
+        )
+        .properties(height=height)
+        .configure_axis(
+            gridColor="#263244",
+            domainColor="#3b4658",
+            tickColor="#3b4658",
+            labelColor="#cbd5e1",
+            titleColor="#cbd5e1",
+        )
+        .configure_view(strokeWidth=0)
+    )
+    st.altair_chart(chart, use_container_width=True)
+
+
+def styled_multi_line_chart(
+    data: pd.DataFrame,
+    columns: list[str],
+    labels: dict[str, str],
+    height: int = 290,
+) -> None:
+    if data.empty:
+        st.info("No hay datos suficientes para este grafico.")
+        return
+
+    available_columns = [column for column in columns if column in data.columns]
+    chart_data = data[["episode", *available_columns]].dropna(how="all").copy()
+    melted = chart_data.melt(
+        id_vars="episode",
+        value_vars=available_columns,
+        var_name="Metrica",
+        value_name="Valor",
+    )
+    melted["Metrica"] = melted["Metrica"].map(labels).fillna(melted["Metrica"])
+    chart = (
+        alt.Chart(melted)
+        .mark_line(strokeWidth=2.5)
+        .encode(
+            x=alt.X("episode:Q", title="Episodio"),
+            y=alt.Y("Valor:Q", title="Valor"),
+            color=alt.Color(
+                "Metrica:N",
+                scale=alt.Scale(range=["#38bdf8", "#34d399", "#f59e0b"]),
+                legend=alt.Legend(orient="bottom", title=None),
+            ),
+            tooltip=[
+                alt.Tooltip("episode:Q", title="Episodio", format=",.0f"),
+                alt.Tooltip("Metrica:N", title="Metrica"),
+                alt.Tooltip("Valor:Q", title="Valor", format=",.2f"),
+            ],
+        )
+        .properties(height=height)
+        .configure_axis(
+            gridColor="#263244",
+            domainColor="#3b4658",
+            tickColor="#3b4658",
+            labelColor="#cbd5e1",
+            titleColor="#cbd5e1",
+        )
+        .configure_view(strokeWidth=0)
+    )
+    st.altair_chart(chart, use_container_width=True)
+
+
+def styled_bar_chart(data: pd.DataFrame, height: int = 240) -> None:
+    chart_data = data.reset_index().rename(columns={"index": "Agente"})
+    chart = (
+        alt.Chart(chart_data)
+        .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+        .encode(
+            x=alt.X("Agente:N", title=None, axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("Valor:Q", title=None),
+            color=alt.Color(
+                "Agente:N",
+                scale=alt.Scale(domain=["DQN", "FSM"], range=["#f43f5e", "#38bdf8"]),
+                legend=None,
+            ),
+            tooltip=[
+                alt.Tooltip("Agente:N"),
+                alt.Tooltip("Valor:Q", format=",.2f"),
+            ],
+        )
+        .properties(height=height)
+        .configure_axis(
+            gridColor="#263244",
+            domainColor="#3b4658",
+            tickColor="#3b4658",
+            labelColor="#cbd5e1",
+            titleColor="#cbd5e1",
+        )
+        .configure_view(strokeWidth=0)
+    )
+    st.altair_chart(chart, use_container_width=True)
 
 
 def seed_label_to_value(seed_label: str) -> Optional[int]:
@@ -687,20 +1012,34 @@ seed_context = "todas las semillas" if selected_seed is None else f"seed {select
 
 header = st.container()
 with header:
-    st.title("Mario AI Analytics")
     st.markdown(
-        """
-        <div class="hero-copy">
-        Cuadro de mando ejecutivo para evaluar rendimiento, estabilidad y evidencia
-        empirica de agentes autonomos en Super Mario Bros.
+        f"""
+        <div class="hero-panel">
+            <div class="eyebrow">Observatorio RL Mario</div>
+            <h1 class="hero-title">Panel de evidencia experimental</h1>
+            <p class="hero-copy">
+                Evaluacion ejecutiva de agentes autonomos: inferencia formal,
+                aprendizaje historico y comparacion contra reglas deterministicas.
+            </p>
+            <div class="context-row">
+                <span class="pill">Agente: {selected_agent}</span>
+                <span class="pill">Entorno: {world_name}</span>
+                <span class="pill">Muestra: {seed_context}</span>
+                <span class="pill">Ventana MA: {ROLLING_WINDOW} episodios</span>
+            </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    st.info(
-        f"Vista separada: {selected_agent} en {world_name}, {seed_context}. "
-        "Los KPIs principales usan evaluacion formal de inferencia; las curvas "
-        "inferiores muestran entrenamiento historico suavizado con media movil."
+    st.markdown(
+        """
+        <div class="evidence-strip">
+            Los KPIs principales usan evaluacion formal de inferencia. Las curvas
+            inferiores muestran entrenamiento historico suavizado, para explicar
+            el proceso sin confundirlo con el resultado final del modelo.
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
 kpi_area = st.container()
@@ -709,41 +1048,60 @@ with kpi_area:
     formal_success = best_eval["completion_rate"] if best_eval is not None else None
     formal_reward = best_eval["avg_reward"] if best_eval is not None else None
     formal_checkpoint = best_eval["checkpoint_name"] if best_eval is not None else "-"
-    kpi_cols[0].metric(
-        "Tasa de Exito del Mejor Modelo (Evaluacion Formal)",
-        formal_percent(formal_success),
-    )
-    kpi_cols[1].metric(
-        "Completitud Promedio Historica (Entrenamiento)",
-        format_percent(summary_row["avg_completion_rate_pct"]),
-    )
-    kpi_cols[2].metric(
-        "Maximo Eje X Evaluado",
-        format_number(best_eval["max_x_pos"] if best_eval is not None else summary_row["max_x_pos"]),
-    )
-    kpi_cols[3].metric(
-        "Reward Promedio Evaluacion",
-        format_number(formal_reward, decimals=2),
-    )
+    with kpi_cols[0]:
+        render_metric_card(
+            "Tasa de Exito del Mejor Modelo",
+            formal_percent(formal_success),
+            "Evaluacion formal de inferencia sobre checkpoint entrenado.",
+            "accent-red",
+        )
+    with kpi_cols[1]:
+        render_metric_card(
+            "Completitud Historica",
+            format_percent(summary_row["avg_completion_rate_pct"]),
+            "Promedio de entrenamiento; incluye exploracion y fallos iniciales.",
+            "accent-blue",
+        )
+    with kpi_cols[2]:
+        render_metric_card(
+            "Maximo Eje X Evaluado",
+            format_number(
+                best_eval["max_x_pos"]
+                if best_eval is not None
+                else summary_row["max_x_pos"]
+            ),
+            "Mayor distancia horizontal alcanzada por el mejor modelo.",
+            "accent-green",
+        )
+    with kpi_cols[3]:
+        render_metric_card(
+            "Reward Promedio Evaluacion",
+            format_number(formal_reward, decimals=2),
+            "Recompensa promedio registrada durante evaluacion formal.",
+            "accent-amber",
+        )
 
 eval_context_cols = st.columns([1, 1, 1])
-eval_context_cols[0].metric(
-    "Checkpoint Evaluado",
-    str(formal_checkpoint),
-)
-eval_context_cols[1].metric(
-    "Episodios Evaluacion Formal",
-    format_number(best_eval["eval_episodes"] if best_eval is not None else None),
-)
-eval_context_cols[2].metric(
-    "Completados en Evaluacion",
-    format_number(best_eval["completed_count"] if best_eval is not None else None),
-)
+with eval_context_cols[0]:
+    render_mini_card("Checkpoint evaluado", str(formal_checkpoint))
+with eval_context_cols[1]:
+    render_mini_card(
+        "Episodios evaluacion formal",
+        format_number(best_eval["eval_episodes"] if best_eval is not None else None),
+    )
+with eval_context_cols[2]:
+    render_mini_card(
+        "Completados en evaluacion",
+        format_number(best_eval["completed_count"] if best_eval is not None else None),
+    )
 
 context_cols = st.columns([1, 1, 1])
-context_cols[0].metric("Corridas Entrenamiento", format_number(summary_row["total_runs"]))
-context_cols[1].metric("Promedio Eje X Entrenamiento", format_number(summary_row["avg_x_pos"]))
-context_cols[2].metric("Episodios Historicos", format_number(summary_row["total_episodes"]))
+with context_cols[0]:
+    render_mini_card("Corridas entrenamiento", format_number(summary_row["total_runs"]))
+with context_cols[1]:
+    render_mini_card("Promedio eje X entrenamiento", format_number(summary_row["avg_x_pos"]))
+with context_cols[2]:
+    render_mini_card("Episodios historicos", format_number(summary_row["total_episodes"]))
 
 if best_eval is None:
     st.warning(
@@ -767,15 +1125,15 @@ with st.expander("Fuente del KPI principal", expanded=False):
         st.markdown("Sin evaluacion formal disponible para esta seleccion.")
 
 training_cols = st.columns([1, 1, 1])
-training_cols[0].metric(
-    "Reward Promedio Entrenamiento",
-    format_number(summary_row["avg_reward"], decimals=2),
-)
-training_cols[1].metric(
-    "Maximo Eje X Entrenamiento",
-    format_number(summary_row["max_x_pos"]),
-)
-training_cols[2].metric("Pasos Promedio Entrenamiento", format_number(summary_row["avg_steps"]))
+with training_cols[0]:
+    render_mini_card(
+        "Reward promedio entrenamiento",
+        format_number(summary_row["avg_reward"], decimals=2),
+    )
+with training_cols[1]:
+    render_mini_card("Maximo eje X entrenamiento", format_number(summary_row["max_x_pos"]))
+with training_cols[2]:
+    render_mini_card("Pasos promedio entrenamiento", format_number(summary_row["avg_steps"]))
 
 overview_tab, learning_tab, comparison_tab, live_tab = st.tabs(
     [
@@ -833,7 +1191,7 @@ with overview_tab:
     if metrics.empty:
         st.info("No hay metricas suficientes para graficar esta seleccion.")
     else:
-        st.line_chart(chart_frame(metrics, ["max_x_pos_ma"]))
+        styled_line_chart(metrics, "max_x_pos_ma", "Eje X promedio", "#34d399")
 
     st.subheader("Top de Mejores Semillas")
     seed_ranking, ranking_source = build_seed_ranking(
@@ -860,7 +1218,7 @@ with learning_tab:
                 "La pendiente permite evaluar si el agente mejora con la experiencia.</div>",
                 unsafe_allow_html=True,
             )
-            st.line_chart(chart_frame(metrics, ["reward_ma"]))
+            styled_line_chart(metrics, "reward_ma", "Reward MA100", "#f59e0b")
         with top_cols[1]:
             st.subheader("Completitud - media movil 100")
             st.markdown(
@@ -868,15 +1226,17 @@ with learning_tab:
                 "Un valor de 80 equivale a 80% de episodios exitosos en la ventana.</div>",
                 unsafe_allow_html=True,
             )
-            st.line_chart(chart_frame(metrics, ["completion_rate_pct_ma"]))
+            styled_line_chart(metrics, "completion_rate_pct_ma", "Completitud MA100 (%)", "#38bdf8")
 
         if selected_agent == "DQN":
             st.subheader("Optimizacion del modelo")
             opt_cols = st.columns([1, 1])
-            opt_cols[0].line_chart(chart_frame(metrics, ["loss_ma"]))
-            opt_cols[0].caption("Loss suavizado: estabilidad del ajuste de la red.")
-            opt_cols[1].line_chart(chart_frame(metrics, ["epsilon"]))
-            opt_cols[1].caption("Epsilon sin suavizado severo: exploracion hacia explotacion.")
+            with opt_cols[0]:
+                styled_line_chart(metrics, "loss_ma", "Loss MA100", "#f43f5e")
+                st.caption("Loss suavizado: estabilidad del ajuste de la red.")
+            with opt_cols[1]:
+                styled_line_chart(metrics, "epsilon", "Epsilon", "#38bdf8")
+                st.caption("Epsilon sin suavizado severo: exploracion hacia explotacion.")
         else:
             st.info(
                 "El agente FSM no entrena una red neuronal; por eso no existen "
@@ -898,7 +1258,7 @@ with comparison_tab:
     else:
         st.markdown(
             "<div class='section-copy'>La comparacion usa el mejor resultado formal "
-            "disponible para DQN y el comportamiento promedio/estable del baseline "
+            "disponible para DQN y el resumen historico del baseline "
             "FSM. Se evita comparar ambos como series temporales porque FSM no tiene "
             "proceso de aprendizaje.</div>",
             unsafe_allow_html=True,
@@ -914,7 +1274,7 @@ with comparison_tab:
             ).set_index("Agente")
             with bar_cols[index]:
                 st.subheader(row["KPI"])
-                st.bar_chart(chart_data)
+                styled_bar_chart(chart_data)
                 st.caption(
                     f"DQN: {row['Fuente DQN']} | FSM: {row['Fuente FSM']}"
                 )
@@ -1004,10 +1364,14 @@ with live_tab:
             )
             live_cols[3].metric("Muestras", format_number(row["samples"]))
 
-        st.line_chart(
-            live_window.set_index("episode")[
-                ["reward_ma", "max_x_pos_ma", "completion_rate_pct_ma"]
-            ]
+        styled_multi_line_chart(
+            live_window,
+            ["reward_ma", "max_x_pos_ma", "completion_rate_pct_ma"],
+            {
+                "reward_ma": "Reward MA100",
+                "max_x_pos_ma": "Eje X MA100",
+                "completion_rate_pct_ma": "Completitud MA100",
+            },
         )
 
 if audit_mode:
