@@ -13,3 +13,4 @@ STOP_AFTER_CURRENT_SEED.flag
 results_eval*.csv
 Archivo_Historico/
 .vscode/
+mario_analytics.db
