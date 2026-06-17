@@ -845,7 +845,7 @@ def styled_line_chart(
         )
         .configure_view(strokeWidth=0)
     )
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
 
 
 def styled_multi_line_chart(
@@ -894,7 +894,7 @@ def styled_multi_line_chart(
         )
         .configure_view(strokeWidth=0)
     )
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
 
 
 def styled_bar_chart(data: pd.DataFrame, height: int = 240) -> None:
@@ -925,7 +925,7 @@ def styled_bar_chart(data: pd.DataFrame, height: int = 240) -> None:
         )
         .configure_view(strokeWidth=0)
     )
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
 
 
 def seed_label_to_value(seed_label: str) -> Optional[int]:

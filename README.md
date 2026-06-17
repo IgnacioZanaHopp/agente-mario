@@ -1,26 +1,61 @@
 # Proyecto DQN Mario
 
-Framework experimental de Inteligencia Artificial para evaluar agentes autonomos
-en Super Mario Bros. El proyecto implementa un agente Deep Q-Network (DQN) con
-PyTorch y lo compara contra un baseline tradicional basado en reglas (FSM).
+Framework experimental de Inteligencia Artificial para evaluar agentes
+autonomos en Super Mario Bros. El proyecto implementa un agente Deep
+Q-Network (DQN) con PyTorch y lo compara contra un baseline tradicional basado
+en reglas fijas (FSM, Finite State Machine).
 
-El objetivo no es solamente "jugar Mario", sino demostrar con evidencia
-empirica que un agente de aprendizaje por refuerzo profundo puede superar la
-rigidez de una estrategia deterministica cuando enfrenta layouts dinamicos.
+La tesis del proyecto es simple: un agente que aprende por experiencia puede
+superar la rigidez de un sistema deterministico de reglas cuando enfrenta
+escenarios con obstaculos y dinamicas variables.
 
-El proyecto usa la API antigua de Gym:
+Estado actual del repositorio: 2026-06-17.
+
+## Resumen ejecutivo
+
+- Se entrenaron y evaluaron agentes en `SuperMarioBros-1-1-v0` y
+  `SuperMarioBros-1-2-v0`.
+- DQN usa aprendizaje por refuerzo profundo con una CNN y replay buffer.
+- FSM no aprende: camina hacia la derecha y salta ocasionalmente con reglas
+  fijas.
+- La evidencia historica esta en CSV y tambien consolidada en SQLite.
+- El dashboard en Streamlit muestra KPIs, curvas de aprendizaje, ranking de
+  semillas, comparacion DQN vs FSM y modo demo.
+- El layout de `results/` ya esta ordenado por mundo, agente y semilla.
+
+## Advertencia de compatibilidad
+
+Este proyecto usa la API antigua de Gym:
 
 ```python
 state = env.reset()
 state, reward, done, info = env.step(action)
 ```
 
-No usa Gymnasium ni la API `terminated/truncated`.
+No usa Gymnasium ni la API `terminated/truncated`. No migrar a Gymnasium sin
+adaptar wrappers, entrenamiento, evaluacion y play.
 
-## Estructura
+## Stack tecnico
+
+- Python 3.11
+- PyTorch
+- gym 0.23.1
+- gym-super-mario-bros 7.4.0
+- nes-py 8.2.1
+- NumPy 1.26.4
+- Pandas
+- SQLite
+- Streamlit
+- Altair
+- OpenCV
+- Pytest
+
+Dependencias exactas/base en `requirements.txt`.
+
+## Estructura del repositorio
 
 ```text
-proyecto-dqn-mario/
+dqnMario_clean/
 |-- agent.py
 |-- config.py
 |-- dashboard.py
@@ -33,6 +68,7 @@ proyecto-dqn-mario/
 |-- train.py
 |-- requirements.txt
 |-- README.md
+|-- mario_analytics.db
 |-- models/
 |-- results/
 |-- tests/
@@ -41,21 +77,118 @@ proyecto-dqn-mario/
 
 Archivos principales:
 
-- `agent.py`: red neuronal DQN, replay buffer, seleccion de acciones y guardado/carga de checkpoints.
-- `environment.py`: wrapper de Super Mario Bros, preprocesamiento de frames y reward shaping.
-- `train.py`: entrenamiento de DQN o ejecucion FSM, generacion de CSVs y checkpoints.
-- `fsm_agent.py`: baseline tradicional basado en reglas fijas.
-- `database.py`: capa relacional SQLite para persistir corridas y metricas.
-- `ingest_history.py`: migracion retroactiva de CSVs historicos a SQLite.
-- `dashboard.py`: dashboard ejecutivo en Streamlit para KPIs, comparacion y demo.
-- `play.py`: ejecucion visual de un checkpoint DQN entrenado.
+- `agent.py`: red neuronal DQN, replay buffer, politica epsilon-greedy,
+  entrenamiento, guardado y carga de pesos.
+- `environment.py`: creacion del entorno Mario, `JoypadSpace`,
+  preprocesamiento de frames a escala de grises 84x84, frame stack y reward
+  shaping.
+- `train.py`: entrenamiento DQN o ejecucion FSM, logging episodio a episodio,
+  CSVs, manifests y checkpoints.
+- `fsm_agent.py`: agente FSM standalone. Importante: este script standalone
+  apunta a `SuperMarioBros-1-2-v0`; para FSM en 1-1 conviene usar `train.py`
+  con variables de entorno.
+- `evaluation.py`: evaluacion de checkpoints DQN.
+- `database.py`: esquema SQLite y funciones de persistencia.
+- `ingest_history.py`: importa CSVs historicos a `mario_analytics.db`.
+- `dashboard.py`: dashboard ejecutivo en Streamlit.
+- `play.py`: reproduce un checkpoint DQN entrenado.
+- `tests/`: pruebas automatizadas del esquema e ingestion.
 
-`Archivo_Historico/` contiene material historico o auxiliar que no forma parte
-de la estructura principal descrita en el documento del proyecto.
+`Archivo_Historico/` contiene material historico, backups y artefactos que no
+forman parte del layout principal. Las carpetas raras/temporales removidas de
+`results/` quedaron archivadas ahi.
+
+## Layout actual de resultados
+
+El layout limpio de evidencia es:
+
+```text
+results/
+|-- mundo_1_1/
+|   |-- dqn/
+|   |   |-- semilla_42/
+|   |   |-- semilla_123/
+|   |   `-- semilla_456/
+|   `-- fsm/
+|       |-- semilla_42/
+|       |-- semilla_123/
+|       `-- semilla_456/
+`-- mundo_1_2/
+    |-- dqn/
+    |   |-- semilla_42/
+    |   |-- semilla_123/
+    |   `-- semilla_456/
+    `-- fsm/
+        |-- semilla_42/
+        |-- semilla_123/
+        `-- semilla_456/
+```
+
+Ejemplos:
+
+- `results/mundo_1_1/dqn/semilla_42/...`
+- `results/mundo_1_1/fsm/semilla_42/...`
+- `results/mundo_1_2/dqn/semilla_123/...`
+- `results/mundo_1_2/fsm/semilla_123/...`
+
+Los nuevos experimentos deberian guardarse explicitamente con `--output` para
+mantener este formato. Ejemplo:
+
+```bash
+python train.py --agent dqn --episodes 1000 --seed 42 --output results/mundo_1_1/dqn/semilla_42/NUEVO_TIMESTAMP
+```
+
+En Windows, para cambiar de nivel antes de entrenar:
+
+```powershell
+$env:DQN_ENV_NAME="SuperMarioBros-1-1-v0"
+$env:DQN_LEVEL_ID="1-1"
+$env:DQN_WORLD_NAME="Mundo 1-1"
+python train.py --agent dqn --episodes 1000 --seed 42 --output results/mundo_1_1/dqn/semilla_42/NUEVO_TIMESTAMP
+```
+
+## Evidencia disponible en SQLite
+
+La base local `mario_analytics.db` contiene 20 corridas historicas importadas.
+
+| Mundo | Agente | Runs | Episodios | Completitud historica | Max X | X promedio | Reward promedio |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Mundo 1-1 | DQN | 5 | 95.000 | 16,54% | 3161 | 1368,04 | 8,1309 |
+| Mundo 1-1 | FSM | 3 | 3.000 | 0,00% | 898 | 426,98 | 1,6290 |
+| Mundo 1-2 | DQN | 9 | 160.000 | 5,80% | 3161 | 1219,01 | 6,2688 |
+| Mundo 1-2 | FSM | 3 | 3.000 | 0,00% | 898 | 426,98 | No registrado |
+
+Interpretacion:
+
+- La completitud historica de DQN incluye toda la fase de entrenamiento, con
+  exploracion, fallos iniciales y cambios de politica.
+- La evaluacion formal de checkpoints es el KPI principal para reportar el
+  rendimiento final.
+- FSM se usa como baseline de reglas: no tiene curva de aprendizaje y no
+  entrena red neuronal.
+- Los CSV historicos antiguos de FSM de 1-2 no registran reward, por eso el
+  dashboard muestra esa recompensa como ausencia de senal, no como recompensa
+  real calculada.
+
+## Mejores evaluaciones formales DQN
+
+Estos son los mejores resultados formales encontrados en los CSV
+`checkpoint_evaluation*.csv`:
+
+| Mundo | Seed | Checkpoint | Episodios evaluacion | Completados | Tasa exito | Avg reward | Avg max X |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Mundo 1-1 | 42 | `dqn_mario_episode_5000.pth` | 50 | 34 | 68% | 20,3421 | 3161 |
+| Mundo 1-2 | 123 | `dqn_mario_episode_5000.pth` | 50 | 18 | 36% | 13,5777 | 3161 |
+
+Tambien existen pesos finales reportados en:
+
+```text
+models/final_reported/
+|-- mundo_1_1/
+`-- mundo_1_2/
+```
 
 ## Instalacion
-
-Se recomienda usar un entorno virtual con Python 3.11.
 
 Windows:
 
@@ -71,109 +204,58 @@ Linux/macOS:
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
-pip install --upgrade pip
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Versiones base de compatibilidad:
-
-- `Python 3.11`
-- `gym==0.23.1`
-- `numpy==1.26.4`
-- `pandas>=2.0.0`
-- `streamlit>=1.35.0`
-- `gym-super-mario-bros==7.4.0`
-- `nes-py==8.2.1`
-
-## Entrenar agentes
-
-Entrenar DQN con configuracion por defecto:
+Verificacion rapida:
 
 ```bash
-python train.py
+python -m pytest -q
 ```
 
-Prueba corta:
+Estado validado al 2026-06-17:
 
-```bash
-python train.py --episodes 5
+```text
+7 passed
 ```
 
-Entrenar mostrando la ventana del juego:
+## Base de datos
 
-```bash
-python train.py --render
-```
-
-Fijar semilla, elegir agente y carpeta de salida:
-
-```bash
-python train.py --agent dqn --episodes 50 --seed 42 --output results
-python train.py --agent fsm --episodes 50 --seed 42 --output results
-```
-
-El agente FSM no aprende ni guarda modelo porque no usa red neuronal. Sirve como
-baseline de software tradicional: reglas fijas, sin ajuste por experiencia.
-
-## Evidencia historica
-
-En el repo limpio, la evidencia final queda organizada asi:
-
-- `results/mundo_1_1/`: resultados finales del Mundo 1-1.
-- `results/mundo_1_2/`: resultados finales del Mundo 1-2.
-- `results/baseline/`: metricas del agente FSM.
-- `models/mundo_1_1/`: checkpoints DQN del Mundo 1-1.
-- `models/mundo_1_2/`: checkpoints DQN del Mundo 1-2.
-- `models/final_reported/`: pesos finales citados en el documento.
-
-Hay dos tipos de evidencia y no deben mezclarse:
-
-- **Entrenamiento historico**: CSVs episodio-a-episodio generados durante el
-  aprendizaje. Incluyen exploracion, fallos iniciales, epsilon alto y pruebas
-  intermedias. Sirven para ver tendencia.
-- **Evaluacion formal de inferencia**: `checkpoint_evaluation.csv`, donde se
-  mide un checkpoint entrenado en episodios controlados. Este es el resultado
-  final que se debe usar como KPI principal de desempeno.
-
-Ejemplo: para `DQN / Mundo 1-1 / seed 42`, el entrenamiento historico completo
-puede mostrar una completitud promedio menor porque incluye toda la fase de
-aprendizaje. La evaluacion formal del mejor checkpoint alcanza `68%` de exito
-en 50 episodios controlados.
-
-## Base de datos SQLite
-
-Inicializar la base local:
+Inicializar o asegurar esquema:
 
 ```bash
 python database.py
 ```
 
-Esto crea `mario_analytics.db` con tablas relacionales:
-
-- `agents`
-- `environments`
-- `runs`
-- `episode_metrics`
-
-La base se ignora en Git porque es un artefacto generado localmente.
-
-Migrar todos los CSVs historicos a SQLite:
+Importar CSVs historicos:
 
 ```bash
-python ingest_history.py
+python ingest_history.py --results-dir results
 ```
 
 El importador:
 
-- detecta CSVs DQN y FSM en `results/`;
-- crea una corrida por archivo historico;
-- inserta metricas por episodio en lotes;
-- evita duplicados usando `source_file`;
+- detecta CSVs DQN y FSM bajo `results/`;
+- crea una corrida por CSV historico;
+- inserta metricas episodio a episodio;
+- evita duplicados con `runs.source_file`;
 - mantiene trazabilidad desde SQLite hacia el CSV original.
 
-## Dashboard ejecutivo
+Validacion reciente:
 
-Levantar el dashboard:
+```text
+CSVs historicos encontrados: 20
+Filas importadas: 0
+Filas omitidas: 0
+```
+
+Eso significa que todos los CSV actuales ya estaban importados y no se
+duplicaron datos.
+
+## Dashboard Streamlit
+
+Levantar dashboard:
 
 ```bash
 streamlit run dashboard.py
@@ -186,79 +268,183 @@ http://localhost:8501
 ```
 
 El dashboard esta pensado para una comision evaluadora no necesariamente
-especialista en IA. Por eso separa claramente:
+especialista en IA. Separa:
 
-- **KPI principal**: Tasa de Exito del Mejor Modelo (Evaluacion Formal).
-- **KPI secundario**: Completitud Promedio Historica (Fase de Entrenamiento).
-- **Curvas de aprendizaje**: reward, loss y completitud suavizados con media movil.
-- **Ranking de semillas**: mejores experimentos por seed.
-- **Comparacion DQN vs FSM**: barras ejecutivas, no series temporales.
-- **Modo Demo**: boton para ejecutar `play.py` con el mejor checkpoint disponible.
+- KPI principal: tasa de exito del mejor modelo segun evaluacion formal.
+- KPI secundario: completitud promedio historica de entrenamiento.
+- Curvas de aprendizaje: reward, completitud, loss y epsilon suavizados.
+- Ranking de semillas.
+- Comparacion DQN vs FSM mediante barras ejecutivas.
+- Modo demo para ejecutar `play.py` con un checkpoint.
 
-La comparacion DQN vs FSM se presenta con barras porque FSM no aprende en el
-tiempo. Graficarlo como curva temporal seria conceptualmente incorrecto: FSM es
-un algoritmo de reglas fijas, mientras que DQN optimiza una politica mediante
-experiencia.
+La comparacion DQN vs FSM se muestra con barras porque FSM no aprende en el
+tiempo. Graficarlo como serie temporal de aprendizaje seria conceptualmente
+incorrecto.
 
-## Ejecutar un checkpoint entrenado
+Validacion reciente del frontend:
+
+```text
+streamlit run dashboard.py: health 200, pagina 200
+Streamlit AppTest: 0 excepciones
+Render esperado: Panel Ejecutivo, tabs, dataframes y comparacion DQN vs FSM
+```
+
+## Entrenar DQN
+
+Entrenamiento por defecto:
+
+```bash
+python train.py
+```
+
+Prueba corta:
+
+```bash
+python train.py --episodes 5
+```
+
+Con render visual:
+
+```bash
+python train.py --render
+```
+
+Ejemplo ordenado para Mundo 1-1, seed 42:
+
+```powershell
+$env:DQN_ENV_NAME="SuperMarioBros-1-1-v0"
+$env:DQN_LEVEL_ID="1-1"
+$env:DQN_WORLD_NAME="Mundo 1-1"
+python train.py --agent dqn --episodes 1000 --seed 42 --output results/mundo_1_1/dqn/semilla_42/NUEVO_TIMESTAMP
+```
+
+Ejemplo ordenado para Mundo 1-2, seed 123:
+
+```powershell
+$env:DQN_ENV_NAME="SuperMarioBros-1-2-v0"
+$env:DQN_LEVEL_ID="1-2"
+$env:DQN_WORLD_NAME="Mundo 1-2"
+python train.py --agent dqn --episodes 1000 --seed 123 --output results/mundo_1_2/dqn/semilla_123/NUEVO_TIMESTAMP
+```
+
+## Ejecutar FSM
+
+FSM no aprende ni guarda modelo. Sirve como linea base de reglas fijas.
+
+Ejemplo para Mundo 1-1:
+
+```powershell
+$env:DQN_ENV_NAME="SuperMarioBros-1-1-v0"
+$env:DQN_LEVEL_ID="1-1"
+$env:DQN_WORLD_NAME="Mundo 1-1"
+python train.py --agent fsm --episodes 1000 --seed 42 --output results/mundo_1_1/fsm/semilla_42/NUEVO_TIMESTAMP
+```
+
+Ejemplo para Mundo 1-2:
+
+```powershell
+$env:DQN_ENV_NAME="SuperMarioBros-1-2-v0"
+$env:DQN_LEVEL_ID="1-2"
+$env:DQN_WORLD_NAME="Mundo 1-2"
+python train.py --agent fsm --episodes 1000 --seed 42 --output results/mundo_1_2/fsm/semilla_42/NUEVO_TIMESTAMP
+```
+
+Nota: `fsm_agent.py` standalone existe, pero fija internamente
+`SuperMarioBros-1-2-v0`. Para mantener manifests y carpetas consistentes se
+recomienda usar `train.py --agent fsm`.
+
+## Ejecutar un checkpoint
+
+Demo por defecto:
 
 ```bash
 python play.py
 ```
 
-Tambien se puede indicar otro archivo de modelo:
+Con modelo especifico:
 
 ```bash
-python play.py --model models/mundo_1_2/1-2/seed123/20260529_132239/dqn_mario_latest.pth --episodes 3
+python play.py --model models/final_reported/mundo_1_1/mundo_1_1_seed42_total30k_eps005_68pct.pth --episodes 3
 ```
 
-El dashboard usa este mismo mecanismo en el boton de inferencia en vivo.
+El dashboard usa `play.py` para el modo demo.
 
-## Ejecutar agente FSM
+## Configuracion relevante
+
+Los hiperparametros principales estan en `config.py`:
+
+- `DQN_ENV_NAME`: entorno Gym, por ejemplo `SuperMarioBros-1-1-v0`.
+- `DQN_LEVEL_ID`: etiqueta corta, por ejemplo `1-1`.
+- `DQN_WORLD_NAME`: nombre mostrado, por ejemplo `Mundo 1-1`.
+- `DQN_RESULTS_DIR`: carpeta de resultados por defecto.
+- `DQN_MODEL_OUTPUT_DIR`: carpeta de checkpoints por defecto.
+- `DQN_EPSILON_MIN`
+- `DQN_EPSILON_DECAY_EPISODES`
+- `DQN_X_POSITION_REWARD_SCALE`
+- `DQN_DEATH_PENALTY`
+- `DQN_STAGNATION_*`
+- `DQN_CURRICULUM_PHASE1_X_TARGET`
+- `DQN_CURRICULUM_SWITCH_AVG_MAX_X`
+
+Parametros importantes hardcodeados o por defecto:
+
+- `FRAME_SIZE = 84`
+- `FRAME_STACK = 4`
+- `FRAME_SKIP = 4`
+- `MAX_STEPS_PER_EPISODE = 5000`
+- `BATCH_SIZE = 64`
+- `REPLAY_BUFFER_SIZE = 100000`
+- `MIN_REPLAY_SIZE = 20000`
+- `GAMMA = 0.995`
+- `LEVEL_COMPLETE_REWARD = 100.0`
+- `REQUIRE_CUDA_BY_DEFAULT = True`
+
+Si no hay CUDA disponible y solo se quiere correr FSM o pruebas pequenas, puede
+ser necesario ajustar `REQUIRE_CUDA_BY_DEFAULT` o el flujo de ejecucion.
+
+## Tests y validaciones recomendadas
+
+Despues de mover archivos, agregar corridas o tocar el dashboard:
 
 ```bash
-python fsm_agent.py
+python -m pytest -q
+python ingest_history.py --results-dir results
+streamlit run dashboard.py
 ```
 
-El agente FSM no aprende. Sirve como linea base simple: camina a la derecha y
-salta ocasionalmente. Su utilidad principal es evidenciar la diferencia entre
-software tradicional basado en reglas y una politica aprendida por DQN.
+Validacion mas fuerte del dashboard sin navegador:
 
-## Configuracion
+```python
+from streamlit.testing.v1 import AppTest
 
-Los hiperparametros principales estan centralizados en `config.py`:
+at = AppTest.from_file("dashboard.py")
+at.run(timeout=30)
+assert len(at.exception) == 0
+```
 
-- learning rate
-- gamma
-- epsilon inicial, minimo y decaimiento
-- batch size
-- episodios
-- dispositivo `cpu` o `cuda`
-- entorno/nivel mediante `DQN_ENV_NAME`
-- carpeta de resultados mediante `DQN_RESULTS_DIR`
-- curriculum mediante `DQN_CURRICULUM_PHASE1_X_TARGET` y `DQN_CURRICULUM_SWITCH_AVG_MAX_X`
+## Notas de Git
 
-Para el entrenamiento actual en `SuperMarioBros-1-2-v0`, el paso a fase 2 usa
-por defecto `DQN_CURRICULUM_SWITCH_AVG_MAX_X=400.0`, de forma que el curriculum
-no quede bloqueado por exigir una media cercana al limite artificial de la fase 1.
-
-Los checkpoints por cada episodio completado estan desactivados por defecto para
-no llenar el disco. Si se necesitan, se pueden reactivar con:
+Despues del reordenamiento de `results/`, Git puede mostrar muchas rutas viejas
+como `D` y las rutas nuevas como `??`. Eso es esperable. Para registrar los
+movimientos correctamente:
 
 ```bash
-set DQN_SAVE_COMPLETED_CHECKPOINTS=1
+git add -A
+git status
 ```
+
+No usar `git reset --hard` si hay cambios locales que se quieren conservar.
+
 
 ## Enfoque de presentacion
 
-La lectura recomendada del proyecto es:
+La narrativa recomendada para defensa o entrega es:
 
-1. **Que se hizo:** framework de aprendizaje por refuerzo profundo con DQN.
-2. **Para que:** comparar empiricamente IA adaptativa contra reglas fijas.
-3. **Como:** frames procesados por CNN, telemetria persistida en SQLite y KPIs
-   visualizados en Streamlit.
-4. **Resultado:** el mejor modelo se reporta desde evaluacion formal de
-   inferencia, no desde el promedio bruto de entrenamiento.
-
-El codigo prioriza claridad, trazabilidad y separacion de responsabilidades por
-sobre optimizaciones avanzadas.
+1. Se construyo un framework de aprendizaje por refuerzo profundo para Mario.
+2. DQN aprende una politica a partir de experiencia, mientras FSM aplica reglas
+   fijas.
+3. La evidencia se registra en CSV, se consolida en SQLite y se presenta en
+   Streamlit.
+4. Los resultados finales se reportan desde evaluacion formal de checkpoints,
+   no desde promedios brutos de entrenamiento.
+5. En ambos mundos, DQN logra progreso y completitud que FSM no alcanza.
