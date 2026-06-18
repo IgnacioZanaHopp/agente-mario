@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Iterator, Optional
 
@@ -23,6 +24,8 @@ import altair as alt
 DB_PATH = Path("mario_analytics.db")
 RESULTS_DIR = Path("results")
 PLAY_SCRIPT = Path("play.py")
+TRAIN_SCRIPT = Path("train.py")
+INGEST_SCRIPT = Path("ingest_history.py")
 ROLLING_WINDOW = 100
 MAX_CHART_POINTS = 1400
 ALL_SEEDS_LABEL = "Todas (Promedio Consolidado)"
@@ -448,6 +451,127 @@ def launch_inference(checkpoint_path: Path, id_env: str) -> int:
         creationflags=creationflags,
     )
     return int(process.pid)
+
+
+def level_id_from_env(id_env: str) -> str:
+    return id_env.replace("SuperMarioBros-", "").replace("-v0", "")
+
+
+def safe_level_dir(level_id: str) -> str:
+    return level_id.replace("-", "_")
+
+
+def append_flag(command: list[str], enabled: bool, flag: str) -> None:
+    if enabled:
+        command.append(flag)
+
+
+def launch_training_run(
+    *,
+    id_env: str,
+    world_name: str,
+    agent_name: str,
+    episodes: int,
+    seed: int,
+    render: bool,
+    require_cuda: bool,
+    learning_rate: float,
+    epsilon_min: float,
+    epsilon_decay_episodes: int,
+    x_reward_scale: float,
+    train_death_penalty: float,
+    model_checkpoint_every: int,
+    evaluation_random_start_max: int,
+) -> dict[str, object]:
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    level_id = level_id_from_env(id_env)
+    level_dir = safe_level_dir(level_id)
+    agent_dir = agent_name.lower()
+    seed_dir = f"semilla_{seed}"
+    run_name = f"dashboard_{agent_dir}_seed{seed}_{timestamp}"
+    output_dir = RESULTS_DIR / f"mundo_{level_dir}" / agent_dir / seed_dir / run_name
+    model_output_dir = Path("models") / "dashboard_local" / level_id / f"seed{seed}" / timestamp
+    log_dir = Path("logs") / "dashboard_training"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"{run_name}.log"
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "DQN_ENV_NAME": id_env,
+            "DQN_LEVEL_ID": level_id,
+            "DQN_WORLD_NAME": world_name,
+            "DQN_RUN_NAME": run_name,
+            "DQN_TRAINING_VERSION": "dashboard_local",
+            "DQN_RUN_TIMESTAMP": timestamp,
+            "DQN_RESULTS_DIR": str(output_dir),
+            "DQN_MODEL_OUTPUT_DIR": str(model_output_dir),
+            "DQN_EPISODES": str(episodes),
+            "DQN_SEED": str(seed),
+            "DQN_LEARNING_RATE": str(learning_rate),
+            "DQN_EPSILON_MIN": str(epsilon_min),
+            "DQN_EPSILON_DECAY_EPISODES": str(epsilon_decay_episodes),
+            "DQN_X_POSITION_REWARD_SCALE": str(x_reward_scale),
+            "DQN_TRAIN_DEATH_PENALTY": str(train_death_penalty),
+            "DQN_MODEL_CHECKPOINT_EVERY": str(model_checkpoint_every),
+            "DQN_EVALUATION_RANDOM_START_MAX": str(evaluation_random_start_max),
+        }
+    )
+
+    command = [
+        sys.executable,
+        str(TRAIN_SCRIPT),
+        "--agent",
+        agent_name.lower(),
+        "--episodes",
+        str(episodes),
+        "--seed",
+        str(seed),
+        "--output",
+        str(output_dir),
+    ]
+    append_flag(command, render, "--render")
+    if require_cuda:
+        command.append("--require_cuda")
+    else:
+        command.append("--no-require-cuda")
+
+    creationflags = 0
+    if os.name == "nt":
+        creationflags = subprocess.CREATE_NEW_CONSOLE
+
+    log_file = log_path.open("w", encoding="utf-8")
+    try:
+        process = subprocess.Popen(
+            command,
+            cwd=Path.cwd(),
+            env=env,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            creationflags=creationflags,
+        )
+    finally:
+        log_file.close()
+
+    return {
+        "pid": int(process.pid),
+        "command": " ".join(command),
+        "output_dir": str(output_dir),
+        "model_output_dir": str(model_output_dir),
+        "log_path": str(log_path),
+        "run_name": run_name,
+    }
+
+
+def import_completed_training_runs() -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(INGEST_SCRIPT), "--results-dir", str(RESULTS_DIR)],
+        cwd=Path.cwd(),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
 
 
 def build_seed_ranking(
@@ -988,6 +1112,12 @@ formal_evaluations = filter_evaluations(
     selected_env,
     selected_seed,
 )
+best_dqn_evaluations_for_env = filter_evaluations(
+    all_evaluations,
+    "DQN",
+    selected_env,
+    None,
+)
 seed_ranking_evaluations = filter_evaluations(
     all_evaluations,
     selected_agent,
@@ -995,6 +1125,16 @@ seed_ranking_evaluations = filter_evaluations(
     None,
 )
 best_eval = best_formal_evaluation(formal_evaluations)
+best_dqn_eval_for_env = best_formal_evaluation(best_dqn_evaluations_for_env)
+best_review_seed = None
+if best_dqn_eval_for_env is not None and not pd.isna(best_dqn_eval_for_env["seed"]):
+    best_review_seed = int(best_dqn_eval_for_env["seed"])
+review_raw_metrics = (
+    load_episode_series("DQN", selected_env, best_review_seed)
+    if best_review_seed is not None
+    else raw_metrics
+)
+review_metrics = downsample_by_episode(apply_learning_smoothing(review_raw_metrics))
 benchmark, benchmark_notes = build_agent_benchmark(
     all_evaluations,
     runs,
@@ -1135,12 +1275,13 @@ with training_cols[1]:
 with training_cols[2]:
     render_mini_card("Pasos promedio entrenamiento", format_number(summary_row["avg_steps"]))
 
-overview_tab, learning_tab, comparison_tab, live_tab = st.tabs(
+overview_tab, learning_tab, comparison_tab, live_tab, training_tab = st.tabs(
     [
         "Resumen Ejecutivo",
-        "Aprendizaje Consolidado",
+        "Mejor Entrenamiento",
         "Comparacion DQN vs FSM",
         "Modo Demo",
+        "Entrenamiento Local",
     ]
 )
 
@@ -1207,7 +1348,36 @@ with overview_tab:
         st.dataframe(seed_ranking, width="stretch", hide_index=True)
 
 with learning_tab:
-    if metrics.empty:
+    st.subheader("Mejor entrenamiento disponible para defensa")
+    if best_dqn_eval_for_env is not None:
+        best_cols = st.columns(4)
+        with best_cols[0]:
+            render_mini_card("Seed seleccionada", f"Seed {best_review_seed}")
+        with best_cols[1]:
+            render_mini_card(
+                "Exito formal",
+                formal_percent(best_dqn_eval_for_env["completion_rate"]),
+            )
+        with best_cols[2]:
+            render_mini_card(
+                "Completados",
+                f"{format_number(best_dqn_eval_for_env['completed_count'])} / "
+                f"{format_number(best_dqn_eval_for_env['eval_episodes'])}",
+            )
+        with best_cols[3]:
+            render_mini_card("Checkpoint", str(best_dqn_eval_for_env["checkpoint_name"]))
+        st.info(
+            "Esta vista usa automaticamente el mejor DQN formal del mundo "
+            "seleccionado. Asi puedes revisar una curva representativa y luego "
+            "ejecutar el mismo checkpoint en Modo Demo."
+        )
+    else:
+        st.warning(
+            "No hay evaluacion formal DQN para este mundo. Se muestran las "
+            "metricas disponibles segun los filtros laterales."
+        )
+
+    if review_metrics.empty:
         st.info("No hay metricas suficientes para graficar esta seleccion.")
     else:
         top_cols = st.columns([1, 1])
@@ -1218,7 +1388,7 @@ with learning_tab:
                 "La pendiente permite evaluar si el agente mejora con la experiencia.</div>",
                 unsafe_allow_html=True,
             )
-            styled_line_chart(metrics, "reward_ma", "Reward MA100", "#f59e0b")
+            styled_line_chart(review_metrics, "reward_ma", "Reward MA100", "#f59e0b")
         with top_cols[1]:
             st.subheader("Completitud - media movil 100")
             st.markdown(
@@ -1226,23 +1396,21 @@ with learning_tab:
                 "Un valor de 80 equivale a 80% de episodios exitosos en la ventana.</div>",
                 unsafe_allow_html=True,
             )
-            styled_line_chart(metrics, "completion_rate_pct_ma", "Completitud MA100 (%)", "#38bdf8")
-
-        if selected_agent == "DQN":
-            st.subheader("Optimizacion del modelo")
-            opt_cols = st.columns([1, 1])
-            with opt_cols[0]:
-                styled_line_chart(metrics, "loss_ma", "Loss MA100", "#f43f5e")
-                st.caption("Loss suavizado: estabilidad del ajuste de la red.")
-            with opt_cols[1]:
-                styled_line_chart(metrics, "epsilon", "Epsilon", "#38bdf8")
-                st.caption("Epsilon sin suavizado severo: exploracion hacia explotacion.")
-        else:
-            st.info(
-                "El agente FSM no entrena una red neuronal; por eso no existen "
-                "loss ni epsilon. Esta ausencia es parte de la comparacion: reglas "
-                "fijas versus aprendizaje adaptativo."
+            styled_line_chart(
+                review_metrics,
+                "completion_rate_pct_ma",
+                "Completitud MA100 (%)",
+                "#38bdf8",
             )
+
+        st.subheader("Optimizacion del modelo")
+        opt_cols = st.columns([1, 1])
+        with opt_cols[0]:
+            styled_line_chart(review_metrics, "loss_ma", "Loss MA100", "#f43f5e")
+            st.caption("Loss suavizado: estabilidad del ajuste de la red.")
+        with opt_cols[1]:
+            styled_line_chart(review_metrics, "epsilon", "Epsilon", "#38bdf8")
+            st.caption("Epsilon sin suavizado severo: exploracion hacia explotacion.")
 
 with comparison_tab:
     st.subheader(f"Comparacion ejecutiva DQN vs FSM en {world_name}")
@@ -1298,19 +1466,18 @@ with live_tab:
         unsafe_allow_html=True,
     )
     demo_checkpoint = (
-        resolve_checkpoint_path(best_eval["checkpoint_path"])
-        if best_eval is not None
+        resolve_checkpoint_path(best_dqn_eval_for_env["checkpoint_path"])
+        if best_dqn_eval_for_env is not None
         else None
     )
     demo_available = (
-        selected_agent == "DQN"
-        and best_eval is not None
+        best_dqn_eval_for_env is not None
         and demo_checkpoint is not None
         and demo_checkpoint.exists()
         and PLAY_SCRIPT.exists()
     )
     if st.button(
-        "Ejecutar Mejor Agente en Vivo (Inferencia)",
+        "Ejecutar Mejor DQN Disponible (Inferencia)",
         disabled=not demo_available,
         type="primary",
     ):
@@ -1324,34 +1491,33 @@ with live_tab:
             st.error(f"No se pudo ejecutar la inferencia: {exc}")
 
     if not demo_available:
-        if selected_agent != "DQN":
-            st.info("La demo en vivo usa checkpoints .pth, disponibles para DQN.")
-        elif best_eval is None:
-            st.info("No hay evaluacion formal con checkpoint para esta seleccion.")
+        if best_dqn_eval_for_env is None:
+            st.info("No hay evaluacion formal DQN con checkpoint para este mundo.")
         elif demo_checkpoint is None or not demo_checkpoint.exists():
             st.warning("El checkpoint seleccionado no existe en disco.")
         elif not PLAY_SCRIPT.exists():
             st.warning("No se encontro play.py para ejecutar la inferencia.")
 
-    if metrics.empty:
+    demo_metrics = review_metrics if not review_metrics.empty else metrics
+    if demo_metrics.empty:
         st.info("No hay metricas suficientes para activar el modo demo.")
     else:
-        min_episode = int(metrics["episode"].min())
-        max_episode = int(metrics["episode"].max())
+        min_episode = int(demo_metrics["episode"].min())
+        max_episode = int(demo_metrics["episode"].max())
         current_episode = st.slider(
-            "Episodio consolidado",
+            "Episodio del mejor entrenamiento",
             min_value=min_episode,
             max_value=max_episode,
             value=max_episode,
         )
         window_size = st.slider("Ventana visible", 25, 750, 150, step=25)
-        live_window = metrics[
-            metrics["episode"].between(
+        live_window = demo_metrics[
+            demo_metrics["episode"].between(
                 max(min_episode, current_episode - window_size),
                 current_episode,
             )
         ]
-        current_row = metrics[metrics["episode"] <= current_episode].tail(1)
+        current_row = demo_metrics[demo_metrics["episode"] <= current_episode].tail(1)
 
         live_cols = st.columns(4)
         if not current_row.empty:
@@ -1373,6 +1539,203 @@ with live_tab:
                 "completion_rate_pct_ma": "Completitud MA100",
             },
         )
+
+with training_tab:
+    st.subheader("Laboratorio de entrenamiento local")
+    st.markdown(
+        """
+        <div class="section-copy">
+        Lanza nuevas corridas desde el dashboard sin bloquear la interfaz.
+        Cada ejecucion escribe CSV, manifest, checkpoints y un log local; cuando
+        termine, puedes importarla a SQLite para que aparezca en los graficos.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.warning(
+        "Para defensa usa corridas cortas como 10, 50 o 100 episodios. "
+        "Entrenar DQN con miles de episodios puede tardar bastante y consumir GPU."
+    )
+
+    if "local_training_runs" not in st.session_state:
+        st.session_state["local_training_runs"] = []
+
+    with st.form("local_training_form"):
+        run_cols = st.columns(4)
+        with run_cols[0]:
+            training_env_label = st.selectbox(
+                "Mundo",
+                options=list(env_labels.keys()),
+                index=list(env_labels.keys()).index(selected_env_label),
+            )
+        with run_cols[1]:
+            training_agent = st.selectbox("Agente", options=["dqn", "fsm"])
+        with run_cols[2]:
+            training_episodes = st.number_input(
+                "Episodios",
+                min_value=1,
+                max_value=100000,
+                value=50,
+                step=10,
+            )
+        with run_cols[3]:
+            training_seed = st.number_input(
+                "Seed",
+                min_value=0,
+                max_value=999999,
+                value=42,
+                step=1,
+            )
+
+        exec_cols = st.columns(2)
+        with exec_cols[0]:
+            training_render = st.checkbox(
+                "Render visual",
+                value=False,
+                help="Muestra la ventana del emulador. Es mas lento.",
+            )
+        with exec_cols[1]:
+            training_require_cuda = st.checkbox(
+                "Exigir CUDA",
+                value=False,
+                help="Activalo solo si tienes GPU/CUDA disponible.",
+            )
+
+        with st.expander("Hiperparametros avanzados", expanded=False):
+            hp_cols = st.columns(4)
+            with hp_cols[0]:
+                learning_rate = st.number_input(
+                    "Learning rate",
+                    min_value=0.000001,
+                    max_value=0.01,
+                    value=0.00005,
+                    step=0.00001,
+                    format="%.6f",
+                )
+            with hp_cols[1]:
+                epsilon_min = st.number_input(
+                    "Epsilon minimo",
+                    min_value=0.0,
+                    max_value=1.0,
+                    value=0.05,
+                    step=0.01,
+                    format="%.2f",
+                )
+            with hp_cols[2]:
+                epsilon_decay_episodes = st.number_input(
+                    "Epsilon decay episodios",
+                    min_value=1,
+                    max_value=100000,
+                    value=max(50, int(training_episodes)),
+                    step=50,
+                )
+            with hp_cols[3]:
+                x_reward_scale = st.number_input(
+                    "Reward escala eje X",
+                    min_value=0.0,
+                    max_value=2.0,
+                    value=0.1,
+                    step=0.05,
+                    format="%.2f",
+                )
+
+            hp_cols_2 = st.columns(3)
+            with hp_cols_2[0]:
+                train_death_penalty = st.number_input(
+                    "Penalizacion muerte",
+                    min_value=0.0,
+                    max_value=50.0,
+                    value=6.0,
+                    step=1.0,
+                    format="%.1f",
+                )
+            with hp_cols_2[1]:
+                model_checkpoint_every = st.number_input(
+                    "Checkpoint cada N episodios",
+                    min_value=0,
+                    max_value=100000,
+                    value=1000,
+                    step=100,
+                )
+            with hp_cols_2[2]:
+                evaluation_random_start_max = st.number_input(
+                    "Random start evaluacion",
+                    min_value=0,
+                    max_value=60,
+                    value=5,
+                    step=1,
+                )
+
+        launch_training = st.form_submit_button(
+            "Lanzar entrenamiento local",
+            type="primary",
+            disabled=not TRAIN_SCRIPT.exists(),
+        )
+
+    if launch_training:
+        try:
+            training_env = env_labels[training_env_label]
+            launched_run = launch_training_run(
+                id_env=training_env,
+                world_name=training_env_label,
+                agent_name=training_agent,
+                episodes=int(training_episodes),
+                seed=int(training_seed),
+                render=bool(training_render),
+                require_cuda=bool(training_require_cuda),
+                learning_rate=float(learning_rate),
+                epsilon_min=float(epsilon_min),
+                epsilon_decay_episodes=int(epsilon_decay_episodes),
+                x_reward_scale=float(x_reward_scale),
+                train_death_penalty=float(train_death_penalty),
+                model_checkpoint_every=int(model_checkpoint_every),
+                evaluation_random_start_max=int(evaluation_random_start_max),
+            )
+            st.session_state["local_training_runs"].insert(0, launched_run)
+            st.success(
+                f"Entrenamiento lanzado en proceso {launched_run['pid']}. "
+                "Puedes revisar el log mientras termina."
+            )
+        except Exception as exc:
+            st.error(f"No se pudo lanzar el entrenamiento: {exc}")
+
+    st.subheader("Corridas lanzadas desde este panel")
+    if st.session_state["local_training_runs"]:
+        st.dataframe(
+            pd.DataFrame(st.session_state["local_training_runs"]),
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.info("Aun no hay corridas lanzadas en esta sesion del dashboard.")
+
+    import_cols = st.columns([1, 2])
+    with import_cols[0]:
+        import_finished = st.button(
+            "Importar resultados terminados",
+            disabled=not INGEST_SCRIPT.exists(),
+        )
+    with import_cols[1]:
+        st.caption(
+            "Usa este boton cuando el proceso ya haya finalizado. Refresca la "
+            "base SQLite con los CSV nuevos bajo results/."
+        )
+
+    if import_finished:
+        try:
+            result = import_completed_training_runs()
+            st.cache_data.clear()
+            if result.returncode == 0:
+                st.success("Importacion ejecutada correctamente.")
+            else:
+                st.error(f"Importacion termino con codigo {result.returncode}.")
+            output_text = "\n".join(
+                text for text in [result.stdout, result.stderr] if text
+            ).strip()
+            if output_text:
+                st.code(output_text[-5000:])
+        except Exception as exc:
+            st.error(f"No se pudo importar la evidencia nueva: {exc}")
 
 if audit_mode:
     st.divider()

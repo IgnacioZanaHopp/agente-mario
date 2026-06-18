@@ -1046,6 +1046,12 @@ if __name__ == "__main__":
         action="store_true",
         default=REQUIRE_CUDA_BY_DEFAULT,
     )
+    parser.add_argument(
+        "--no-require-cuda",
+        dest="require_cuda",
+        action="store_false",
+        help="Permite ejecutar pruebas locales aunque CUDA no este disponible.",
+    )
     args = parser.parse_args()
     os.makedirs(args.output, exist_ok=True)
 
