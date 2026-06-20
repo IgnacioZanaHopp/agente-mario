@@ -277,8 +277,25 @@ st.markdown(
     }
 
     html, body, [data-testid="stAppViewContainer"], .stMarkdown,
-    p, span, div, label, input, button, select, textarea {
+    p, label, input, select, textarea {
         font-family: 'Inter', system-ui, -apple-system, Segoe UI, sans-serif !important;
+    }
+    .material-icons,
+    .material-symbols-rounded,
+    .material-symbols-outlined,
+    .material-symbols-sharp {
+        font-family: 'Material Symbols Rounded', 'Material Symbols Outlined', 'Material Icons' !important;
+        font-weight: normal !important;
+        font-style: normal !important;
+        line-height: 1 !important;
+        letter-spacing: normal !important;
+        text-transform: none !important;
+        white-space: nowrap !important;
+        word-wrap: normal !important;
+        direction: ltr !important;
+        -webkit-font-feature-settings: 'liga' !important;
+        -webkit-font-smoothing: antialiased !important;
+        font-feature-settings: 'liga' !important;
     }
     h1, h2, h3, h4, .hero-title, .metric-value, .mini-value {
         font-family: 'Sora', 'Inter', sans-serif !important;
