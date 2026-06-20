@@ -260,6 +260,135 @@ st.markdown(
 )
 
 
+# === Capa de estilo (restyle): tipografia, profundidad y micro-interacciones ===
+# Se aplica DESPUES del bloque base para sobrescribir sin tocar la logica del panel.
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap');
+
+    :root {
+        --bg: #070a0f;
+        --surface: #0f1520;
+        --surface-2: #131b28;
+        --radius: 16px;
+        --shadow: 0 10px 30px rgba(0,0,0,0.40);
+        --shadow-soft: 0 2px 12px rgba(0,0,0,0.28);
+    }
+
+    html, body, [data-testid="stAppViewContainer"], .stMarkdown,
+    p, span, div, label, input, button, select, textarea {
+        font-family: 'Inter', system-ui, -apple-system, Segoe UI, sans-serif !important;
+    }
+    h1, h2, h3, h4, .hero-title, .metric-value, .mini-value {
+        font-family: 'Sora', 'Inter', sans-serif !important;
+        letter-spacing: -0.012em;
+    }
+
+    /* Fondo con halo sutil */
+    [data-testid="stAppViewContainer"] {
+        background:
+            radial-gradient(1200px 600px at 80% -10%, rgba(56,189,248,0.10), transparent 60%),
+            radial-gradient(900px 520px at -5% 0%, rgba(244,63,94,0.08), transparent 55%),
+            var(--bg) !important;
+    }
+    .block-container { max-width: 1520px; padding-top: 1.4rem; }
+
+    /* Sidebar */
+    [data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #0d121c, #0a0e16) !important;
+        border-right: 1px solid rgba(255,255,255,0.06);
+    }
+
+    /* Hero */
+    .hero-panel {
+        border: 1px solid rgba(255,255,255,0.07) !important;
+        border-radius: 20px !important;
+        background:
+            radial-gradient(720px 250px at 90% -45%, rgba(56,189,248,0.22), transparent 60%),
+            linear-gradient(120deg, rgba(244,63,94,0.13), rgba(56,189,248,0.05) 52%, rgba(52,211,153,0.07)),
+            var(--surface) !important;
+        padding: 1.8rem 1.9rem !important;
+        box-shadow: var(--shadow);
+        position: relative; overflow: hidden;
+    }
+    .hero-title { font-size: 2.55rem !important; font-weight: 800 !important; }
+    .eyebrow { letter-spacing: 0.16em !important; }
+    .hero-copy { color: #d3dbe6 !important; }
+
+    /* Pills */
+    .pill {
+        border: 1px solid rgba(255,255,255,0.08) !important;
+        background: rgba(255,255,255,0.04) !important;
+        backdrop-filter: blur(6px);
+        border-radius: 999px !important;
+        transition: all .15s ease;
+    }
+    .pill:hover { border-color: var(--blue) !important; color: var(--text) !important; }
+
+    /* Tarjetas KPI / mini / paneles */
+    .metric-card, .mini-card, .section-panel {
+        border-radius: var(--radius) !important;
+        border: 1px solid rgba(255,255,255,0.06) !important;
+        background:
+            linear-gradient(180deg, rgba(255,255,255,0.028), rgba(255,255,255,0)),
+            var(--surface) !important;
+        box-shadow: var(--shadow-soft);
+        transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+    }
+    .metric-card { padding: 1.2rem 1.25rem !important; }
+    .metric-card:hover, .mini-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow);
+        border-color: rgba(255,255,255,0.13) !important;
+    }
+    .metric-card::before {
+        height: 4px !important;
+        background: linear-gradient(90deg, var(--accent), transparent 88%) !important;
+    }
+    .metric-value { font-size: 2.25rem !important; font-weight: 800 !important; font-variant-numeric: tabular-nums; }
+    .metric-label { text-transform: uppercase; letter-spacing: 0.02em; font-size: 0.74rem !important; }
+    .mini-value { font-variant-numeric: tabular-nums; }
+
+    /* Tabs */
+    [data-testid="stTabs"] [data-baseweb="tab-list"] { gap: 0.4rem; border-bottom: 1px solid rgba(255,255,255,0.07); }
+    [data-testid="stTabs"] button { padding: 0.55rem 0.25rem; font-weight: 650; letter-spacing: 0.01em; }
+    [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
+        height: 3px; border-radius: 3px;
+        background: linear-gradient(90deg, var(--red), var(--blue)) !important;
+    }
+
+    /* Selects */
+    div[data-baseweb="select"] > div {
+        border-radius: 12px !important;
+        background: #0a1019 !important;
+        border: 1px solid #2a3850 !important;
+        transition: border-color .15s ease, box-shadow .15s ease;
+    }
+    div[data-baseweb="select"] > div:hover { border-color: var(--blue) !important; }
+    div[data-baseweb="select"] > div:focus-within {
+        border-color: var(--blue) !important;
+        box-shadow: 0 0 0 3px rgba(56,189,248,0.18) !important;
+    }
+
+    .evidence-strip { border-radius: 14px !important; }
+    [data-testid="stDataFrame"], [data-testid="stTable"] {
+        border-radius: 14px !important; box-shadow: var(--shadow-soft);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2a3850; border-radius: 999px; border: 2px solid var(--bg); }
+    ::-webkit-scrollbar-thumb:hover { background: #38507a; }
+
+    h2 { font-size: 1.55rem !important; margin-top: 0.4rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
 @contextmanager
 def db_connection() -> Iterator[sqlite3.Connection]:
     connection = sqlite3.connect(DB_PATH)
@@ -961,11 +1090,15 @@ def styled_line_chart(
         )
         .properties(height=height)
         .configure_axis(
-            gridColor="#263244",
+            gridColor="#1e2940",
             domainColor="#3b4658",
             tickColor="#3b4658",
             labelColor="#cbd5e1",
             titleColor="#cbd5e1",
+            labelFont="Inter",
+            titleFont="Sora",
+            labelFontSize=12,
+            titleFontSize=13,
         )
         .configure_view(strokeWidth=0)
     )
@@ -1010,11 +1143,15 @@ def styled_multi_line_chart(
         )
         .properties(height=height)
         .configure_axis(
-            gridColor="#263244",
+            gridColor="#1e2940",
             domainColor="#3b4658",
             tickColor="#3b4658",
             labelColor="#cbd5e1",
             titleColor="#cbd5e1",
+            labelFont="Inter",
+            titleFont="Sora",
+            labelFontSize=12,
+            titleFontSize=13,
         )
         .configure_view(strokeWidth=0)
     )
@@ -1041,11 +1178,15 @@ def styled_bar_chart(data: pd.DataFrame, height: int = 240) -> None:
         )
         .properties(height=height)
         .configure_axis(
-            gridColor="#263244",
+            gridColor="#1e2940",
             domainColor="#3b4658",
             tickColor="#3b4658",
             labelColor="#cbd5e1",
             titleColor="#cbd5e1",
+            labelFont="Inter",
+            titleFont="Sora",
+            labelFontSize=12,
+            titleFontSize=13,
         )
         .configure_view(strokeWidth=0)
     )
