@@ -77,7 +77,7 @@ DEFAULT_SEED = _env_int("DQN_SEED", 42)
 DEFAULT_SEEDS = [42, 123, 456]
 REQUIRE_CUDA_BY_DEFAULT = True
 MAX_STEPS_PER_EPISODE = 5000
-BATCH_SIZE = 64
+BATCH_SIZE = _env_int("DQN_BATCH_SIZE", 64)
 REPLAY_BUFFER_SIZE = 100_000
 MIN_REPLAY_SIZE = 20_000
 
@@ -87,7 +87,7 @@ TRAIN_EVERY = 4
 
 # Hiperparametros DQN
 LEARNING_RATE = _env_float("DQN_LEARNING_RATE", 5e-5)
-GAMMA = 0.995
+GAMMA = _env_float("DQN_GAMMA", 0.995)
 TARGET_UPDATE_FREQ = 10000
 
 # Exploracion epsilon-greedy
@@ -179,3 +179,6 @@ COMPLETED_MODEL_TEMPLATE = os.path.join(
 
 # Dispositivo: usa CUDA si esta disponible, si no CPU.
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+
+# Nota: GAMMA y BATCH_SIZE ahora aceptan override por variable de entorno
+# (DQN_GAMMA, DQN_BATCH_SIZE) para configurarse desde el dashboard.

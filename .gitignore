@@ -1,17 +1,11 @@
+# Entorno virtual (no se sube; se recrea con requirements.txt)
 .venv/
+
+# Material historico y auxiliar (no se sube)
+Archivo_Historico/
+Archivo_Historico2/
+COMANDOS_DEMO.md/
+
+# Bytecode de Python (regenerable)
 __pycache__/
 *.pyc
-.DS_Store
-models/.DS_Store
-__pycache__/
-.venv/
-models/
-backups/
-error_log.txt
-analysis/*.csv
-STOP_AFTER_CURRENT_SEED.flag
-results_eval*.csv
-Archivo_Historico/
-.vscode/
-mario_analytics.db
-pdf_extract.txt

@@ -628,6 +628,8 @@ def launch_training_run(
     train_death_penalty: float,
     model_checkpoint_every: int,
     evaluation_random_start_max: int,
+    gamma: float = 0.995,
+    batch_size: int = 64,
 ) -> dict[str, object]:
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     level_id = level_id_from_env(id_env)
@@ -655,6 +657,8 @@ def launch_training_run(
             "DQN_EPISODES": str(episodes),
             "DQN_SEED": str(seed),
             "DQN_LEARNING_RATE": str(learning_rate),
+            "DQN_GAMMA": str(gamma),
+            "DQN_BATCH_SIZE": str(int(batch_size)),
             "DQN_EPSILON_MIN": str(epsilon_min),
             "DQN_EPSILON_DECAY_EPISODES": str(epsilon_decay_episodes),
             "DQN_X_POSITION_REWARD_SCALE": str(x_reward_scale),
@@ -1259,6 +1263,11 @@ audit_mode = st.sidebar.checkbox(
     value=False,
 )
 
+st.sidebar.divider()
+st.sidebar.caption(
+    "Datos recuperados en vivo desde SQLite (`mario_analytics.db`)."
+)
+
 summary = load_summary(selected_agent, selected_env, selected_seed)
 raw_metrics = load_episode_series(selected_agent, selected_env, selected_seed)
 metrics = downsample_by_episode(apply_learning_smoothing(raw_metrics))
@@ -1433,6 +1442,21 @@ with training_cols[1]:
 with training_cols[2]:
     render_mini_card("Pasos promedio entrenamiento", format_number(summary_row["avg_steps"]))
 
+with st.expander("Resumen funcional del sistema", expanded=False):
+    st.markdown(
+        """
+        - **Arquitectura por capas:** el panel (presentacion) consume datos de
+          SQLite (persistencia), que registran la actividad de los agentes sobre
+          el entorno de simulacion. Las capas operan de forma desacoplada.
+        - **Agentes:** un agente DQN (aprendizaje por refuerzo) y una linea base
+          de reglas (FSM), comparables en *Comparacion DQN vs FSM* y *Modo Demo*.
+        - **Persistencia:** los KPIs, curvas y tablas se recuperan desde
+          `mario_analytics.db` (tablas `runs` y `episode_metrics`).
+        - **Monitoreo:** KPIs ejecutivos, curvas de aprendizaje y comparacion de
+          resultados en las pestanas siguientes.
+        """
+    )
+
 overview_tab, learning_tab, comparison_tab, live_tab, training_tab = st.tabs(
     [
         "Resumen Ejecutivo",
@@ -1444,6 +1468,9 @@ overview_tab, learning_tab, comparison_tab, live_tab, training_tab = st.tabs(
 )
 
 with overview_tab:
+    st.caption(
+        "Indicadores de desempeno y resultados comparativos."
+    )
     left, right = st.columns([1.05, 0.95])
     with left:
         st.subheader("Lectura ejecutiva")
@@ -1571,6 +1598,10 @@ with learning_tab:
             st.caption("Epsilon sin suavizado severo: exploracion hacia explotacion.")
 
 with comparison_tab:
+    st.caption(
+        "Aprendizaje por refuerzo (DQN) frente a linea base de reglas "
+        "deterministas (FSM)."
+    )
     st.subheader(f"Comparacion ejecutiva DQN vs FSM en {world_name}")
     st.info(
         "DQN optimiza su politica mediante experimentacion y Deep Learning, "
@@ -1613,6 +1644,10 @@ with comparison_tab:
         st.dataframe(benchmark, width="stretch", hide_index=True)
 
 with live_tab:
+    st.caption(
+        "Ejecucion del agente DQN entrenado (inferencia) sobre el entorno de "
+        "simulacion."
+    )
     st.subheader("Modo Demo")
     st.markdown(
         """
@@ -1662,13 +1697,33 @@ with live_tab:
     else:
         min_episode = int(demo_metrics["episode"].min())
         max_episode = int(demo_metrics["episode"].max())
-        current_episode = st.slider(
-            "Episodio del mejor entrenamiento",
-            min_value=min_episode,
-            max_value=max_episode,
-            value=max_episode,
-        )
-        window_size = st.slider("Ventana visible", 25, 750, 150, step=25)
+        nav_cols = st.columns(2)
+        with nav_cols[0]:
+            current_episode = int(
+                st.number_input(
+                    "Episodio del mejor entrenamiento",
+                    min_value=min_episode,
+                    max_value=max_episode,
+                    value=max_episode,
+                    step=max(1, (max_episode - min_episode) // 50 or 1),
+                    help=(
+                        "Escribe el numero de episodio historico que quieres "
+                        "inspeccionar (entre "
+                        f"{min_episode} y {max_episode})."
+                    ),
+                )
+            )
+        with nav_cols[1]:
+            window_size = int(
+                st.number_input(
+                    "Ventana visible (episodios)",
+                    min_value=25,
+                    max_value=750,
+                    value=150,
+                    step=25,
+                    help="Cantidad de episodios previos mostrados en la curva.",
+                )
+            )
         live_window = demo_metrics[
             demo_metrics["episode"].between(
                 max(min_episode, current_episode - window_size),
@@ -1699,6 +1754,10 @@ with live_tab:
         )
 
 with training_tab:
+    st.caption(
+        "El frontend lanza el backend de entrenamiento, que escribe resultados "
+        "e importa metricas a SQLite."
+    )
     st.subheader("Laboratorio de entrenamiento local")
     st.markdown(
         """
@@ -1733,8 +1792,13 @@ with training_tab:
                 "Episodios",
                 min_value=1,
                 max_value=100000,
-                value=50,
-                step=10,
+                value=5,
+                step=1,
+                help=(
+                    "Para defensa en vivo usa un valor bajo y seguro "
+                    "(1, 3, 5 o 10). Los resultados reales se muestran desde "
+                    "SQLite, no se reentrenan en la demo."
+                ),
             )
         with run_cols[3]:
             training_seed = st.number_input(
@@ -1824,6 +1888,33 @@ with training_tab:
                     step=1,
                 )
 
+            hp_cols_3 = st.columns(2)
+            with hp_cols_3[0]:
+                gamma = st.number_input(
+                    "Gamma (factor de descuento)",
+                    min_value=0.80,
+                    max_value=0.9999,
+                    value=0.995,
+                    step=0.001,
+                    format="%.4f",
+                    help=(
+                        "Peso de las recompensas futuras. Valores altos "
+                        "(0.99-0.999) favorecen recompensas a largo plazo."
+                    ),
+                )
+            with hp_cols_3[1]:
+                batch_size = st.number_input(
+                    "Batch size",
+                    min_value=8,
+                    max_value=1024,
+                    value=64,
+                    step=8,
+                    help=(
+                        "Tamano del lote muestreado del replay buffer en cada "
+                        "actualizacion de la red."
+                    ),
+                )
+
         launch_training = st.form_submit_button(
             "Lanzar entrenamiento local",
             type="primary",
@@ -1848,6 +1939,8 @@ with training_tab:
                 train_death_penalty=float(train_death_penalty),
                 model_checkpoint_every=int(model_checkpoint_every),
                 evaluation_random_start_max=int(evaluation_random_start_max),
+                gamma=float(gamma),
+                batch_size=int(batch_size),
             )
             st.session_state["local_training_runs"].insert(0, launched_run)
             st.success(
@@ -1899,7 +1992,7 @@ if audit_mode:
     st.divider()
     st.subheader("Modo auditoria: desglose por corrida")
     st.markdown(
-        "<div class='audit-note'>Vista secundaria para revisar trazabilidad por "
+        "<div class='audit-note'>Vista secundaria para revisar el desglose por "
         "CSV importado, semilla y corrida individual.</div>",
         unsafe_allow_html=True,
     )
