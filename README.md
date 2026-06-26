@@ -3,7 +3,7 @@
 Framework experimental de Inteligencia Artificial para evaluar agentes
 autonomos en Super Mario Bros. El proyecto implementa un agente Deep
 Q-Network (DQN) con PyTorch y lo compara contra un baseline tradicional basado
-en reglas fijas (FSM, Finite State Machine).
+en reglas fijas (LBR, linea base de reglas).
 
 La tesis del proyecto es simple: un agente que aprende por experiencia puede
 superar la rigidez de un sistema deterministico de reglas cuando enfrenta
@@ -16,11 +16,11 @@ Estado actual del repositorio: 2026-06-17.
 - Se entrenaron y evaluaron agentes en `SuperMarioBros-1-1-v0` y
   `SuperMarioBros-1-2-v0`.
 - DQN usa aprendizaje por refuerzo profundo con una CNN y replay buffer.
-- FSM no aprende: camina hacia la derecha y salta ocasionalmente con reglas
+- LBR no aprende: camina hacia la derecha y salta ocasionalmente con reglas
   fijas.
 - La evidencia historica esta en CSV y tambien consolidada en SQLite.
 - El dashboard en Streamlit muestra KPIs, curvas de aprendizaje, ranking de
-  semillas, comparacion DQN vs FSM y modo demo.
+  semillas, comparacion DQN vs LBR y modo demo.
 - El layout de `results/` ya esta ordenado por mundo, agente y semilla.
 
 ## Advertencia de compatibilidad
@@ -82,10 +82,10 @@ Archivos principales:
 - `environment.py`: creacion del entorno Mario, `JoypadSpace`,
   preprocesamiento de frames a escala de grises 84x84, frame stack y reward
   shaping.
-- `train.py`: entrenamiento DQN o ejecucion FSM, logging episodio a episodio,
+- `train.py`: entrenamiento DQN o ejecucion LBR, logging episodio a episodio,
   CSVs, manifests y checkpoints.
-- `fsm_agent.py`: agente FSM standalone. Importante: este script standalone
-  apunta a `SuperMarioBros-1-2-v0`; para FSM en 1-1 conviene usar `train.py`
+- `fsm_agent.py`: agente LBR standalone. Importante: este script standalone
+  apunta a `SuperMarioBros-1-2-v0`; para LBR en 1-1 conviene usar `train.py`
   con variables de entorno.
 - `evaluation.py`: evaluacion de checkpoints DQN.
 - `database.py`: esquema SQLite y funciones de persistencia.
@@ -154,9 +154,9 @@ La base local `mario_analytics.db` contiene 20 corridas historicas importadas.
 | Mundo | Agente | Runs | Episodios | Completitud historica | Max X | X promedio | Reward promedio |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Mundo 1-1 | DQN | 5 | 95.000 | 16,54% | 3161 | 1368,04 | 8,1309 |
-| Mundo 1-1 | FSM | 3 | 3.000 | 0,00% | 898 | 426,98 | 1,6290 |
+| Mundo 1-1 | LBR | 3 | 3.000 | 0,00% | 898 | 426,98 | 1,6290 |
 | Mundo 1-2 | DQN | 9 | 160.000 | 5,80% | 3161 | 1219,01 | 6,2688 |
-| Mundo 1-2 | FSM | 3 | 3.000 | 0,00% | 898 | 426,98 | No registrado |
+| Mundo 1-2 | LBR | 3 | 3.000 | 0,00% | 898 | 426,98 | No registrado |
 
 Interpretacion:
 
@@ -164,9 +164,9 @@ Interpretacion:
   exploracion, fallos iniciales y cambios de politica.
 - La evaluacion formal de checkpoints es el KPI principal para reportar el
   rendimiento final.
-- FSM se usa como baseline de reglas: no tiene curva de aprendizaje y no
+- LBR se usa como baseline de reglas: no tiene curva de aprendizaje y no
   entrena red neuronal.
-- Los CSV historicos antiguos de FSM de 1-2 no registran reward, por eso el
+- Los CSV historicos antiguos de LBR de 1-2 no registran reward, por eso el
   dashboard muestra esa recompensa como ausencia de senal, no como recompensa
   real calculada.
 
@@ -236,7 +236,7 @@ python ingest_history.py --results-dir results
 
 El importador:
 
-- detecta CSVs DQN y FSM bajo `results/`;
+- detecta CSVs DQN y LBR bajo `results/`;
 - crea una corrida por CSV historico;
 - inserta metricas episodio a episodio;
 - evita duplicados con `runs.source_file`;
@@ -274,10 +274,10 @@ especialista en IA. Separa:
 - KPI secundario: completitud promedio historica de entrenamiento.
 - Curvas de aprendizaje: reward, completitud, loss y epsilon suavizados.
 - Ranking de semillas.
-- Comparacion DQN vs FSM mediante barras ejecutivas.
+- Comparacion DQN vs LBR mediante barras ejecutivas.
 - Modo demo para ejecutar `play.py` con un checkpoint.
 
-La comparacion DQN vs FSM se muestra con barras porque FSM no aprende en el
+La comparacion DQN vs LBR se muestra con barras porque LBR no aprende en el
 tiempo. Graficarlo como serie temporal de aprendizaje seria conceptualmente
 incorrecto.
 
@@ -286,7 +286,7 @@ Validacion reciente del frontend:
 ```text
 streamlit run dashboard.py: health 200, pagina 200
 Streamlit AppTest: 0 excepciones
-Render esperado: Panel Ejecutivo, tabs, dataframes y comparacion DQN vs FSM
+Render esperado: Panel Ejecutivo, tabs, dataframes y comparacion DQN vs LBR
 ```
 
 ## Entrenar DQN
@@ -327,9 +327,11 @@ $env:DQN_WORLD_NAME="Mundo 1-2"
 python train.py --agent dqn --episodes 1000 --seed 123 --output results/mundo_1_2/dqn/semilla_123/NUEVO_TIMESTAMP
 ```
 
-## Ejecutar FSM
+## Ejecutar LBR
 
-FSM no aprende ni guarda modelo. Sirve como linea base de reglas fijas.
+LBR (linea base de reglas) no aprende ni guarda modelo. Es la linea base de
+reglas fijas. Nota: internamente la LBR se identifica como `fsm`, por eso los
+comandos usan `--agent fsm` y las carpetas son `results/.../fsm/...`.
 
 Ejemplo para Mundo 1-1:
 
@@ -399,7 +401,7 @@ Parametros importantes hardcodeados o por defecto:
 - `LEVEL_COMPLETE_REWARD = 100.0`
 - `REQUIRE_CUDA_BY_DEFAULT = True`
 
-Si no hay CUDA disponible y solo se quiere correr FSM o pruebas pequenas, puede
+Si no hay CUDA disponible y solo se quiere correr LBR o pruebas pequenas, puede
 ser necesario ajustar `REQUIRE_CUDA_BY_DEFAULT` o el flujo de ejecucion.
 
 ## Tests y validaciones recomendadas
@@ -441,10 +443,10 @@ No usar `git reset --hard` si hay cambios locales que se quieren conservar.
 La narrativa recomendada para defensa o entrega es:
 
 1. Se construyo un framework de aprendizaje por refuerzo profundo para Mario.
-2. DQN aprende una politica a partir de experiencia, mientras FSM aplica reglas
+2. DQN aprende una politica a partir de experiencia, mientras LBR aplica reglas
    fijas.
 3. La evidencia se registra en CSV, se consolida en SQLite y se presenta en
    Streamlit.
 4. Los resultados finales se reportan desde evaluacion formal de checkpoints,
    no desde promedios brutos de entrenamiento.
-5. En ambos mundos, DQN logra progreso y completitud que FSM no alcanza.
+5. En ambos mundos, DQN logra progreso y completitud que LBR no alcanza.

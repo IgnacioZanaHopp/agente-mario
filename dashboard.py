@@ -29,6 +29,7 @@ INGEST_SCRIPT = Path("ingest_history.py")
 ROLLING_WINDOW = 100
 MAX_CHART_POINTS = 1400
 ALL_SEEDS_LABEL = "Todas (Promedio Consolidado)"
+FAVICON_PATH = Path(__file__).resolve().parent / "assets" / "favicon.png"
 
 # Etiquetas visibles de agentes. El identificador interno en SQLite sigue siendo
 # "FSM" (no se toca la base ni las consultas); aqui solo se cambia el texto que
@@ -43,6 +44,7 @@ def agent_display(agent_id: object) -> str:
 
 st.set_page_config(
     page_title="Mario AI Analytics",
+    page_icon=str(FAVICON_PATH),
     layout="wide",
     initial_sidebar_state="expanded",
 )
