@@ -30,6 +30,16 @@ ROLLING_WINDOW = 100
 MAX_CHART_POINTS = 1400
 ALL_SEEDS_LABEL = "Todas (Promedio Consolidado)"
 
+# Etiquetas visibles de agentes. El identificador interno en SQLite sigue siendo
+# "FSM" (no se toca la base ni las consultas); aqui solo se cambia el texto que
+# se muestra en el frontend a "LBR" (linea base de reglas).
+AGENT_DISPLAY_NAME = {"DQN": "DQN", "FSM": "LBR"}
+AGENT_DISPLAY_DESC = {"DQN": "Deep Q-Network", "FSM": "Linea base de reglas"}
+
+
+def agent_display(agent_id: object) -> str:
+    return AGENT_DISPLAY_NAME.get(str(agent_id), str(agent_id))
+
 
 st.set_page_config(
     page_title="Mario AI Analytics",
@@ -857,8 +867,8 @@ def build_agent_benchmark(
         fsm_runs = fsm_runs[fsm_runs["seed"] == seed]
     if fsm_runs.empty:
         notes.append(
-            "No hay corridas FSM historicas para esta seleccion; las barras FSM "
-            "quedan en 0 por ausencia de baseline comparable en la base de datos."
+            "No hay corridas de LBR historicas para esta seleccion; las barras de "
+            "LBR quedan en 0 por ausencia de baseline comparable en la base de datos."
         )
 
     fsm_completion = (
@@ -870,8 +880,8 @@ def build_agent_benchmark(
         fsm_reward = float(fsm_runs["avg_reward"].max())
     else:
         notes.append(
-            "El baseline FSM historico no registra reward en sus CSV; "
-            "la barra de recompensa FSM se muestra como 0 por ausencia de senal, "
+            "La linea base de reglas (LBR) historica no registra reward en sus CSV; "
+            "la barra de recompensa de LBR se muestra como 0 por ausencia de senal, "
             "no como recompensa real calculada."
         )
 
@@ -882,8 +892,8 @@ def build_agent_benchmark(
     }
 
     benchmark = pd.DataFrame(rows)
-    benchmark["FSM"] = benchmark["KPI"].map(fsm_values)
-    benchmark["Fuente FSM"] = "Historico baseline reglas"
+    benchmark["LBR"] = benchmark["KPI"].map(fsm_values)
+    benchmark["Fuente LBR"] = "Historico baseline reglas"
     return benchmark, notes
 
 
@@ -904,6 +914,7 @@ def load_summary(id_agent: str, id_env: str, seed: Optional[int]) -> pd.DataFram
             e.world_name,
             COUNT(DISTINCT r.id_run) AS total_runs,
             COUNT(m.id_metric) AS total_episodes,
+            SUM(m.completed) AS completed_episodes,
             ROUND(100.0 * AVG(m.completed), 2) AS avg_completion_rate_pct,
             ROUND(AVG(m.reward), 4) AS avg_reward,
             MAX(m.max_x_pos) AS max_x_pos,
@@ -1189,7 +1200,7 @@ def styled_bar_chart(data: pd.DataFrame, height: int = 240) -> None:
             y=alt.Y("Valor:Q", title=None),
             color=alt.Color(
                 "Agente:N",
-                scale=alt.Scale(domain=["DQN", "FSM"], range=["#f43f5e", "#38bdf8"]),
+                scale=alt.Scale(domain=["DQN", "LBR"], range=["#f43f5e", "#38bdf8"]),
                 legend=None,
             ),
             tooltip=[
@@ -1233,7 +1244,8 @@ if agents.empty or environments.empty:
     st.stop()
 
 agent_labels = {
-    f"{row.id_agent} - {row.name}": row.id_agent for row in agents.itertuples()
+    f"{agent_display(row.id_agent)} - {AGENT_DISPLAY_DESC.get(row.id_agent, row.name)}": row.id_agent
+    for row in agents.itertuples()
 }
 env_labels = {
     row.world_name: row.id_env for row in environments.itertuples()
@@ -1329,7 +1341,7 @@ with header:
                 aprendizaje historico y comparacion contra reglas deterministicas.
             </p>
             <div class="context-row">
-                <span class="pill">Agente: {selected_agent}</span>
+                <span class="pill">Agente: {agent_display(selected_agent)}</span>
                 <span class="pill">Entorno: {world_name}</span>
                 <span class="pill">Muestra: {seed_context}</span>
                 <span class="pill">Ventana MA: {ROLLING_WINDOW} episodios</span>
@@ -1338,12 +1350,20 @@ with header:
         """,
         unsafe_allow_html=True,
     )
+    evidence_message = (
+        "Los KPIs principales usan evaluacion formal de inferencia. Las curvas "
+        "inferiores muestran entrenamiento historico suavizado, para explicar "
+        "el proceso sin confundirlo con el resultado final del modelo."
+    )
+    if selected_agent == "FSM":
+        evidence_message = (
+            "La LBR no genera checkpoints entrenados; sus KPIs se calculan desde "
+            "las corridas historicas persistidas en SQLite."
+        )
     st.markdown(
-        """
+        f"""
         <div class="evidence-strip">
-            Los KPIs principales usan evaluacion formal de inferencia. Las curvas
-            inferiores muestran entrenamiento historico suavizado, para explicar
-            el proceso sin confundirlo con el resultado final del modelo.
+            {evidence_message}
         </div>
         """,
         unsafe_allow_html=True,
@@ -1352,14 +1372,57 @@ with header:
 kpi_area = st.container()
 with kpi_area:
     kpi_cols = st.columns(4)
-    formal_success = best_eval["completion_rate"] if best_eval is not None else None
-    formal_reward = best_eval["avg_reward"] if best_eval is not None else None
-    formal_checkpoint = best_eval["checkpoint_name"] if best_eval is not None else "-"
+    has_formal_eval = best_eval is not None
+    uses_lbr_history = selected_agent == "FSM" and not has_formal_eval
+
+    if uses_lbr_history:
+        success_label = "Tasa de Exito Historica"
+        success_value = format_percent(summary_row["avg_completion_rate_pct"])
+        success_caption = "Promedio historico de la linea base de reglas."
+        x_label = "Maximo Eje X Historico"
+        x_value = format_number(summary_row["max_x_pos"])
+        x_caption = "Mayor distancia horizontal registrada por LBR."
+        reward_label = "Reward Promedio Historico"
+        reward_value = (
+            format_number(summary_row["avg_reward"], decimals=2)
+            if not pd.isna(summary_row["avg_reward"])
+            else "Sin dato"
+        )
+        reward_caption = "El CSV historico de este mundo no incluye reward."
+        checkpoint_value = "No aplica"
+        eval_episodes_label = "Episodios historicos LBR"
+        eval_episodes_value = format_number(summary_row["total_episodes"])
+        completed_label = "Completados historicos"
+        completed_value = format_number(summary_row["completed_episodes"])
+    else:
+        formal_success = best_eval["completion_rate"] if has_formal_eval else None
+        formal_reward = best_eval["avg_reward"] if has_formal_eval else None
+        success_label = "Tasa de Exito del Mejor Modelo"
+        success_value = formal_percent(formal_success)
+        success_caption = "Evaluacion formal de inferencia sobre checkpoint entrenado."
+        x_label = "Maximo Eje X Evaluado"
+        x_value = format_number(
+            best_eval["max_x_pos"] if has_formal_eval else summary_row["max_x_pos"]
+        )
+        x_caption = "Mayor distancia horizontal alcanzada por el mejor modelo."
+        reward_label = "Reward Promedio Evaluacion"
+        reward_value = format_number(formal_reward, decimals=2)
+        reward_caption = "Recompensa promedio registrada durante evaluacion formal."
+        checkpoint_value = str(best_eval["checkpoint_name"]) if has_formal_eval else "-"
+        eval_episodes_label = "Episodios evaluacion formal"
+        eval_episodes_value = format_number(
+            best_eval["eval_episodes"] if has_formal_eval else None
+        )
+        completed_label = "Completados en evaluacion"
+        completed_value = format_number(
+            best_eval["completed_count"] if has_formal_eval else None
+        )
+
     with kpi_cols[0]:
         render_metric_card(
-            "Tasa de Exito del Mejor Modelo",
-            formal_percent(formal_success),
-            "Evaluacion formal de inferencia sobre checkpoint entrenado.",
+            success_label,
+            success_value,
+            success_caption,
             "accent-red",
         )
     with kpi_cols[1]:
@@ -1371,36 +1434,26 @@ with kpi_area:
         )
     with kpi_cols[2]:
         render_metric_card(
-            "Maximo Eje X Evaluado",
-            format_number(
-                best_eval["max_x_pos"]
-                if best_eval is not None
-                else summary_row["max_x_pos"]
-            ),
-            "Mayor distancia horizontal alcanzada por el mejor modelo.",
+            x_label,
+            x_value,
+            x_caption,
             "accent-green",
         )
     with kpi_cols[3]:
         render_metric_card(
-            "Reward Promedio Evaluacion",
-            format_number(formal_reward, decimals=2),
-            "Recompensa promedio registrada durante evaluacion formal.",
+            reward_label,
+            reward_value,
+            reward_caption,
             "accent-amber",
         )
 
 eval_context_cols = st.columns([1, 1, 1])
 with eval_context_cols[0]:
-    render_mini_card("Checkpoint evaluado", str(formal_checkpoint))
+    render_mini_card("Checkpoint evaluado", checkpoint_value)
 with eval_context_cols[1]:
-    render_mini_card(
-        "Episodios evaluacion formal",
-        format_number(best_eval["eval_episodes"] if best_eval is not None else None),
-    )
+    render_mini_card(eval_episodes_label, eval_episodes_value)
 with eval_context_cols[2]:
-    render_mini_card(
-        "Completados en evaluacion",
-        format_number(best_eval["completed_count"] if best_eval is not None else None),
-    )
+    render_mini_card(completed_label, completed_value)
 
 context_cols = st.columns([1, 1, 1])
 with context_cols[0]:
@@ -1410,7 +1463,7 @@ with context_cols[1]:
 with context_cols[2]:
     render_mini_card("Episodios historicos", format_number(summary_row["total_episodes"]))
 
-if best_eval is None:
+if best_eval is None and selected_agent != "FSM":
     st.warning(
         "No se encontraron CSVs de evaluacion formal para esta seleccion. "
         "Los KPIs principales quedan sin resultado final y solo se muestran "
@@ -1429,7 +1482,24 @@ with st.expander("Fuente del KPI principal", expanded=False):
             """
         )
     else:
-        st.markdown("Sin evaluacion formal disponible para esta seleccion.")
+        if selected_agent == "FSM":
+            reward_source = (
+                format_number(summary_row["avg_reward"], decimals=2)
+                if not pd.isna(summary_row["avg_reward"])
+                else "No registrado en los CSV historicos"
+            )
+            st.markdown(
+                f"""
+                - Fuente: `mario_analytics.db`
+                - Agente: `LBR - Linea base de reglas`
+                - Corridas historicas: `{format_number(summary_row['total_runs'])}`
+                - Episodios historicos: `{format_number(summary_row['total_episodes'])}`
+                - Completados historicos: `{format_number(summary_row['completed_episodes'])}`
+                - Reward historico: `{reward_source}`
+                """
+            )
+        else:
+            st.markdown("Sin evaluacion formal disponible para esta seleccion.")
 
 training_cols = st.columns([1, 1, 1])
 with training_cols[0]:
@@ -1449,7 +1519,7 @@ with st.expander("Resumen funcional del sistema", expanded=False):
           SQLite (persistencia), que registran la actividad de los agentes sobre
           el entorno de simulacion. Las capas operan de forma desacoplada.
         - **Agentes:** un agente DQN (aprendizaje por refuerzo) y una linea base
-          de reglas (FSM), comparables en *Comparacion DQN vs FSM* y *Modo Demo*.
+          de reglas (LBR), comparables en *Comparacion DQN vs LBR* y *Modo Demo*.
         - **Persistencia:** los KPIs, curvas y tablas se recuperan desde
           `mario_analytics.db` (tablas `runs` y `episode_metrics`).
         - **Monitoreo:** KPIs ejecutivos, curvas de aprendizaje y comparacion de
@@ -1461,7 +1531,7 @@ overview_tab, learning_tab, comparison_tab, live_tab, training_tab = st.tabs(
     [
         "Resumen Ejecutivo",
         "Mejor Entrenamiento",
-        "Comparacion DQN vs FSM",
+        "Comparacion DQN vs LBR",
         "Modo Demo",
         "Entrenamiento Local",
     ]
@@ -1600,14 +1670,14 @@ with learning_tab:
 with comparison_tab:
     st.caption(
         "Aprendizaje por refuerzo (DQN) frente a linea base de reglas "
-        "deterministas (FSM)."
+        "deterministas (LBR)."
     )
-    st.subheader(f"Comparacion ejecutiva DQN vs FSM en {world_name}")
+    st.subheader(f"Comparacion ejecutiva DQN vs LBR en {world_name}")
     st.info(
         "DQN optimiza su politica mediante experimentacion y Deep Learning, "
-        "logrando superar obstaculos complejos. FSM opera mediante reglas rigidas "
-        "(If-Else), por lo que no aprende ni adapta su estrategia ante variaciones "
-        "topograficas, estancandose estructuralmente."
+        "logrando superar obstaculos complejos. La LBR opera mediante reglas "
+        "rigidas (If-Else), por lo que no aprende ni adapta su estrategia ante "
+        "variaciones topograficas, estancandose estructuralmente."
     )
 
     if benchmark.empty:
@@ -1615,9 +1685,9 @@ with comparison_tab:
     else:
         st.markdown(
             "<div class='section-copy'>La comparacion usa el mejor resultado formal "
-            "disponible para DQN y el resumen historico del baseline "
-            "FSM. Se evita comparar ambos como series temporales porque FSM no tiene "
-            "proceso de aprendizaje.</div>",
+            "disponible para DQN y el resumen historico de la linea base de reglas "
+            "(LBR). Se evita comparar ambos como series temporales porque la LBR no "
+            "tiene proceso de aprendizaje.</div>",
             unsafe_allow_html=True,
         )
 
@@ -1625,15 +1695,15 @@ with comparison_tab:
         for index, row in benchmark.iterrows():
             chart_data = pd.DataFrame(
                 {
-                    "Agente": ["DQN", "FSM"],
-                    "Valor": [row["DQN"], row["FSM"]],
+                    "Agente": ["DQN", "LBR"],
+                    "Valor": [row["DQN"], row["LBR"]],
                 }
             ).set_index("Agente")
             with bar_cols[index]:
                 st.subheader(row["KPI"])
                 styled_bar_chart(chart_data)
                 st.caption(
-                    f"DQN: {row['Fuente DQN']} | FSM: {row['Fuente FSM']}"
+                    f"DQN: {row['Fuente DQN']} | LBR: {row['Fuente LBR']}"
                 )
 
         if benchmark_notes:
@@ -1769,11 +1839,6 @@ with training_tab:
         """,
         unsafe_allow_html=True,
     )
-    st.warning(
-        "Para defensa usa corridas cortas como 10, 50 o 100 episodios. "
-        "Entrenar DQN con miles de episodios puede tardar bastante y consumir GPU."
-    )
-
     if "local_training_runs" not in st.session_state:
         st.session_state["local_training_runs"] = []
 
@@ -1786,7 +1851,11 @@ with training_tab:
                 index=list(env_labels.keys()).index(selected_env_label),
             )
         with run_cols[1]:
-            training_agent = st.selectbox("Agente", options=["dqn", "fsm"])
+            training_agent = st.selectbox(
+                "Agente",
+                options=["dqn", "fsm"],
+                format_func=lambda a: {"dqn": "DQN", "fsm": "LBR"}.get(a, a),
+            )
         with run_cols[2]:
             training_episodes = st.number_input(
                 "Episodios",
@@ -2005,4 +2074,7 @@ if audit_mode:
         ["completion_rate_pct", "max_x_pos"],
         ascending=[False, False],
     )
-    st.dataframe(audit_data, width="stretch", hide_index=True)
+    audit_display = audit_data.copy()
+    if "id_agent" in audit_display.columns:
+        audit_display["id_agent"] = audit_display["id_agent"].map(agent_display)
+    st.dataframe(audit_display, width="stretch", hide_index=True)
