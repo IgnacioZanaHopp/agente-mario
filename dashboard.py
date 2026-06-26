@@ -30,6 +30,14 @@ ROLLING_WINDOW = 100
 MAX_CHART_POINTS = 1400
 ALL_SEEDS_LABEL = "Todas (Promedio Consolidado)"
 FAVICON_PATH = Path(__file__).resolve().parent / "assets" / "favicon.png"
+DEMO_PRESENTATION_CHECKPOINTS = {
+    "SuperMarioBros-1-1-v0": Path(
+        "models/mundo_1_1/1-1/seed123/20260526_012822/dqn_mario_latest.pth"
+    ),
+    "SuperMarioBros-1-2-v0": Path(
+        "models/mundo_1_2/1-2/seed123/20260529_132239/dqn_mario_best_reward.pth"
+    ),
+}
 
 # Etiquetas visibles de agentes. El identificador interno en SQLite sigue siendo
 # "FSM" (no se toca la base ni las consultas); aqui solo se cambia el texto que
@@ -585,7 +593,13 @@ def resolve_checkpoint_path(checkpoint_path: object) -> Optional[Path]:
     return path
 
 
-def launch_inference(checkpoint_path: Path, id_env: str) -> int:
+def launch_inference(
+    checkpoint_path: Path,
+    id_env: str,
+    episodes: int = 3,
+    random_start: int = 0,
+    epsilon: float = 0.0,
+) -> int:
     env = os.environ.copy()
     env["DQN_ENV_NAME"] = id_env
     env["DQN_LEVEL_ID"] = id_env.replace("SuperMarioBros-", "").replace("-v0", "")
@@ -596,7 +610,11 @@ def launch_inference(checkpoint_path: Path, id_env: str) -> int:
         "--model",
         str(checkpoint_path),
         "--episodes",
-        "3",
+        str(int(episodes)),
+        "--random-start",
+        str(int(random_start)),
+        "--epsilon",
+        str(float(epsilon)),
     ]
     creationflags = 0
     if os.name == "nt":
@@ -1721,36 +1739,76 @@ with live_tab:
         "simulacion."
     )
     st.subheader("Modo Demo")
-    st.markdown(
-        """
-        <div class="section-copy">
-        Simulacion de monitoreo operacional sobre la serie suavizada. Permite
-        recorrer episodios historicos como si fueran una transmision en vivo.
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
     demo_checkpoint = (
-        resolve_checkpoint_path(best_dqn_eval_for_env["checkpoint_path"])
-        if best_dqn_eval_for_env is not None
-        else None
+        resolve_checkpoint_path(DEMO_PRESENTATION_CHECKPOINTS.get(selected_env))
+        or (
+            resolve_checkpoint_path(best_dqn_eval_for_env["checkpoint_path"])
+            if best_dqn_eval_for_env is not None
+            else None
+        )
     )
     demo_available = (
-        best_dqn_eval_for_env is not None
-        and demo_checkpoint is not None
+        demo_checkpoint is not None
         and demo_checkpoint.exists()
         and PLAY_SCRIPT.exists()
     )
+
+    inf_cols = st.columns(3)
+    with inf_cols[0]:
+        inf_episodes = st.number_input(
+            "Episodios a ejecutar",
+            min_value=1,
+            max_value=20,
+            value=1,
+            step=1,
+            help=(
+                "Para la demo de defensa, 1 usa la corrida determinista probada. "
+                "Subelo si quieres ver varios intentos seguidos."
+            ),
+        )
+    with inf_cols[1]:
+        inf_random_start = st.number_input(
+            "Arranque aleatorio (frames)",
+            min_value=0,
+            max_value=30,
+            value=0,
+            step=1,
+            help=(
+                "Frames de espera al inicio de cada episodio. Da variacion para "
+                "que no se repita siempre la misma corrida. 0 = determinista."
+            ),
+        )
+    with inf_cols[2]:
+        inf_epsilon = st.number_input(
+            "Epsilon (exploracion)",
+            min_value=0.0,
+            max_value=0.5,
+            value=0.0,
+            step=0.01,
+            format="%.2f",
+            help=(
+                "Probabilidad de accion aleatoria durante el juego. 0 = juego "
+                "limpio; 0.05 imita la evaluacion formal del 68%."
+            ),
+        )
     if st.button(
-        "Ejecutar Mejor DQN Disponible (Inferencia)",
+        "Ejecutar Demo Visual del DQN",
         disabled=not demo_available,
         type="primary",
     ):
         try:
-            pid = launch_inference(demo_checkpoint, selected_env)
+            pid = launch_inference(
+                demo_checkpoint,
+                selected_env,
+                episodes=int(inf_episodes),
+                random_start=int(inf_random_start),
+                epsilon=float(inf_epsilon),
+            )
             st.success(
-                f"Inferencia lanzada en proceso {pid}. "
-                "La ventana del juego deberia abrirse aparte."
+                f"Inferencia lanzada en proceso {pid} "
+                f"({int(inf_episodes)} episodios). "
+                "La ventana del juego deberia abrirse aparte y mostrar la corrida "
+                "visual del mundo seleccionado."
             )
         except Exception as exc:
             st.error(f"No se pudo ejecutar la inferencia: {exc}")
