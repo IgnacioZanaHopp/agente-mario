@@ -340,8 +340,10 @@ class DQNAgent:
 
     def load(self, path):
         checkpoint = torch.load(path, map_location=self.device)
-        self.policy_net.load_state_dict(checkpoint["policy_net"])
-        self.target_net.load_state_dict(checkpoint["target_net"])
-        self.optimizer.load_state_dict(checkpoint["optimizer"])
+        policy_state = checkpoint.get("policy_net", checkpoint)
+        self.policy_net.load_state_dict(policy_state)
+        self.target_net.load_state_dict(checkpoint.get("target_net", policy_state))
+        if "optimizer" in checkpoint:
+            self.optimizer.load_state_dict(checkpoint["optimizer"])
         self.epsilon = checkpoint.get("epsilon", self.epsilon_min)
         self.train_steps = checkpoint.get("train_steps", 0)

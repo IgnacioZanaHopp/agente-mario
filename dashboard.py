@@ -32,16 +32,16 @@ ALL_SEEDS_LABEL = "Todas (Promedio Consolidado)"
 FAVICON_PATH = Path(__file__).resolve().parent / "assets" / "favicon.png"
 DEMO_PRESENTATION_CHECKPOINTS = {
     "SuperMarioBros-1-1-v0": Path(
-        "models/mundo_1_1/1-1/seed123/20260526_012822/dqn_mario_latest.pth"
+        "models/final_reported/mundo_1_1/"
+        "mundo_1_1_seed42_total30k_eps005_68pct.pth"
     ),
     "SuperMarioBros-1-2-v0": Path(
-        "models/mundo_1_2/1-2/seed123/20260529_132239/dqn_mario_best_reward.pth"
+        "models/final_reported/mundo_1_2/"
+        "mundo_1_2_seed123_total55k_eps005_36pct_avg2008.pth"
     ),
 }
 
-# Etiquetas visibles de agentes. El identificador interno en SQLite sigue siendo
-# "FSM" (no se toca la base ni las consultas); aqui solo se cambia el texto que
-# se muestra en el frontend a "LBR" (linea base de reglas).
+# SQLite identifica la linea base de reglas como FSM; el panel muestra LBR.
 AGENT_DISPLAY_NAME = {"DQN": "DQN", "FSM": "LBR"}
 AGENT_DISPLAY_DESC = {"DQN": "Deep Q-Network", "FSM": "Linea base de reglas"}
 
@@ -280,8 +280,6 @@ st.markdown(
 )
 
 
-# === Capa de estilo (restyle): tipografia, profundidad y micro-interacciones ===
-# Se aplica DESPUES del bloque base para sobrescribir sin tocar la logica del panel.
 st.markdown(
     """
     <style>
@@ -1569,8 +1567,8 @@ with overview_tab:
             <div class="section-copy">
             Este panel traduce telemetria tecnica del entrenamiento en indicadores
             auditables: avance horizontal, recompensa, completitud y estabilidad.
-            Las curvas usan media movil para que la comision observe tendencia
-            real de aprendizaje, no variacion episodica de bajo nivel.
+            Las curvas usan media movil para mostrar la tendencia real del
+            aprendizaje y no la variacion de cada episodio.
             </div>
             """,
             unsafe_allow_html=True,
@@ -1623,7 +1621,7 @@ with overview_tab:
         st.dataframe(seed_ranking, width="stretch", hide_index=True)
 
 with learning_tab:
-    st.subheader("Mejor entrenamiento disponible para defensa")
+    st.subheader("Mejor entrenamiento disponible")
     if best_dqn_eval_for_env is not None:
         best_cols = st.columns(4)
         with best_cols[0]:
@@ -1759,19 +1757,16 @@ with live_tab:
             "Episodios a ejecutar",
             min_value=1,
             max_value=20,
-            value=1,
+            value=3,
             step=1,
-            help=(
-                "Para la demo de defensa, 1 usa la corrida determinista probada. "
-                "Subelo si quieres ver varios intentos seguidos."
-            ),
+            help="Con varios intentos se nota que a veces pasa el nivel y a veces no.",
         )
     with inf_cols[1]:
         inf_random_start = st.number_input(
             "Arranque aleatorio (frames)",
             min_value=0,
             max_value=30,
-            value=0,
+            value=5,
             step=1,
             help=(
                 "Frames de espera al inicio de cada episodio. Da variacion para "
@@ -1783,7 +1778,7 @@ with live_tab:
             "Epsilon (exploracion)",
             min_value=0.0,
             max_value=0.5,
-            value=0.0,
+            value=0.05,
             step=0.01,
             format="%.2f",
             help=(
@@ -1924,7 +1919,7 @@ with training_tab:
                 value=5,
                 step=1,
                 help=(
-                    "Para defensa en vivo usa un valor bajo y seguro "
+                    "Para probar en vivo usa un valor bajo "
                     "(1, 3, 5 o 10). Los resultados reales se muestran desde "
                     "SQLite, no se reentrenan en la demo."
                 ),

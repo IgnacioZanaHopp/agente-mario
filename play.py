@@ -3,11 +3,16 @@ import os
 import random
 
 from agent import DQNAgent
-from config import MODEL_FILE
 from environment import make_mario_env
 
 
-def play(model_path=MODEL_FILE, episodes=3, random_start_max=0, epsilon=0.0):
+DEFAULT_MODEL = (
+    "models/final_reported/mundo_1_1/"
+    "mundo_1_1_seed42_total30k_eps005_68pct.pth"
+)
+
+
+def play(model_path=DEFAULT_MODEL, episodes=3, random_start_max=5, epsilon=0.05):
     if not os.path.exists(model_path):
         raise FileNotFoundError(
             f"No se encontro el modelo en {model_path}. "
@@ -61,26 +66,26 @@ def play(model_path=MODEL_FILE, episodes=3, random_start_max=0, epsilon=0.0):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Visualizar agente DQN entrenado")
-    parser.add_argument("--model", default=MODEL_FILE)
+    parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--episodes", type=int, default=3)
     parser.add_argument(
         "--random-start",
         dest="random_start",
         type=int,
-        default=0,
+        default=5,
         help=(
             "Maximo de frames de espera (NOOP) al inicio de cada episodio. "
-            "Valores como 8-12 dan variacion y aumentan la probabilidad de ver "
-            "una corrida completada. 0 = comportamiento determinista original."
+            "5 es lo mismo que usa la evaluacion; 0 = siempre la misma partida."
         ),
     )
     parser.add_argument(
         "--epsilon",
         type=float,
-        default=0.0,
+        default=0.05,
         help=(
-            "Probabilidad de accion aleatoria durante el juego (0.0 = voraz). "
-            "0.05 imita las condiciones de la evaluacion formal."
+            "Probabilidad de accion aleatoria durante el juego. 0.05 es lo "
+            "mismo que usa la evaluacion. Con 0.0 el modelo del 1-1 se queda "
+            "pegado cerca de la meta."
         ),
     )
     args = parser.parse_args()

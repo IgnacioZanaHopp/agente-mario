@@ -18,10 +18,9 @@ class FSMAgent:
     """
     Agente simple basado en reglas.
 
-    Usa las acciones de SIMPLE_MOVEMENT envueltas por JoypadSpace.
-    En esa lista, normalmente:
-    0 = NOOP, 1 = derecha, 2 = derecha + A, 3 = derecha + B,
-    4 = derecha + A + B, 5 = A, 6 = izquierda.
+    Usa las acciones de RIGHT_ONLY envueltas por JoypadSpace.
+    Corre hacia la derecha (3) y salta mientras corre (4) con
+    la probabilidad indicada por jump_probability.
     """
 
     def __init__(self, jump_probability=0.08):

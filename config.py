@@ -1,4 +1,4 @@
-﻿import os
+import os
 import math
 
 import torch
@@ -96,7 +96,7 @@ EPSILON_MIN = _env_float("DQN_EPSILON_MIN", 0.05)
 EPSILON_END = EPSILON_MIN
 EPSILON_DECAY_EPISODES = _epsilon_decay_episodes(EPISODES, EPSILON_MIN)
 
-# Reward shaping v15: escala baja y sin bonuses/penalizaciones progresivas.
+# Recompensas por avance y llegada a la meta.
 X_POSITION_REWARD_SCALE = _env_float("DQN_X_POSITION_REWARD_SCALE", 0.1)
 LEVEL_COMPLETE_REWARD = 100.0
 DEATH_PENALTY = _env_float("DQN_DEATH_PENALTY", 0.0)
@@ -125,7 +125,7 @@ CURRICULUM_ENABLED = True
 CURRICULUM_PHASE1_X_TARGET = _env_int("DQN_CURRICULUM_PHASE1_X_TARGET", 500)
 CURRICULUM_SWITCH_AVG_MAX_X = _env_float("DQN_CURRICULUM_SWITCH_AVG_MAX_X", 400.0)
 
-# Guardado/evaluacion de modelos v15
+# Guardado y evaluacion de modelos
 MODEL_CHECKPOINT_EVERY = _env_int("DQN_MODEL_CHECKPOINT_EVERY", 5000)
 EVALUATION_EVERY = 1000
 EVALUATION_EPISODES = 30
@@ -180,5 +180,3 @@ COMPLETED_MODEL_TEMPLATE = os.path.join(
 # Dispositivo: usa CUDA si esta disponible, si no CPU.
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
-# Nota: GAMMA y BATCH_SIZE ahora aceptan override por variable de entorno
-# (DQN_GAMMA, DQN_BATCH_SIZE) para configurarse desde el dashboard.

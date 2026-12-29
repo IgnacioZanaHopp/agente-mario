@@ -1,7 +1,7 @@
 env_name,seed,checkpoint_path,checkpoint_name,eval_episodes,epsilon,completion_rate,completed_count,avg_reward,avg_steps,avg_x_pos,max_x_pos,death_rate
-SuperMarioBros-1-1-v0,456,models\mundo_1_1\1-1\seed456\20260526_192607\dqn_mario_best_completed.pth,dqn_mario_best_completed.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
-SuperMarioBros-1-1-v0,456,models\mundo_1_1\1-1\seed456\20260526_192607\dqn_mario_best_max_x.pth,dqn_mario_best_max_x.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
-SuperMarioBros-1-1-v0,456,models\mundo_1_1\1-1\seed456\20260526_192607\dqn_mario_best_reward.pth,dqn_mario_best_reward.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
-SuperMarioBros-1-1-v0,456,models\mundo_1_1\1-1\seed456\20260526_192607\best_eval_model_seed_456.pth,best_eval_model_seed_456.pth,50,0.05,0.44,22,16.439920000000004,295.28,2379.52,3161,0.56
-SuperMarioBros-1-1-v0,456,models\mundo_1_1\1-1\seed456\20260526_192607\dqn_mario_episode_5000.pth,dqn_mario_episode_5000.pth,50,0.05,0.44,22,16.439920000000004,295.28,2379.52,3161,0.56
-SuperMarioBros-1-1-v0,456,models\mundo_1_1\1-1\seed456\20260526_192607\dqn_mario_latest.pth,dqn_mario_latest.pth,50,0.05,0.44,22,16.439920000000004,295.28,2379.52,3161,0.56
+SuperMarioBros-1-1-v0,456,models/mundo_1_1/1-1/seed456/20260526_192607/dqn_mario_best_completed.pth,dqn_mario_best_completed.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
+SuperMarioBros-1-1-v0,456,models/mundo_1_1/1-1/seed456/20260526_192607/dqn_mario_best_max_x.pth,dqn_mario_best_max_x.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
+SuperMarioBros-1-1-v0,456,models/mundo_1_1/1-1/seed456/20260526_192607/dqn_mario_best_reward.pth,dqn_mario_best_reward.pth,50,0.05,0.48,24,16.872220000000024,316.18,2389.98,3161,0.52
+SuperMarioBros-1-1-v0,456,models/mundo_1_1/1-1/seed456/20260526_192607/best_eval_model_seed_456.pth,best_eval_model_seed_456.pth,50,0.05,0.44,22,16.439920000000004,295.28,2379.52,3161,0.56
+SuperMarioBros-1-1-v0,456,models/mundo_1_1/1-1/seed456/20260526_192607/dqn_mario_episode_5000.pth,dqn_mario_episode_5000.pth,50,0.05,0.44,22,16.439920000000004,295.28,2379.52,3161,0.56
+SuperMarioBros-1-1-v0,456,models/mundo_1_1/1-1/seed456/20260526_192607/dqn_mario_latest.pth,dqn_mario_latest.pth,50,0.05,0.44,22,16.439920000000004,295.28,2379.52,3161,0.56
