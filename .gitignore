@@ -1,9 +1,7 @@
-# Datos generados localmente
 mario_analytics.db
 mario_analytics.db-*
 .DS_Store
 
-# Entornos virtuales
 .venv/
 venv/
 env/
@@ -11,7 +9,6 @@ env/
 venv-*/
 ENV/
 
-# Caches y archivos temporales de Python
 __pycache__/
 *.py[cod]
 .pytest_cache/

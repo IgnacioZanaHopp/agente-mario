@@ -5,7 +5,7 @@
 Desarrollé este agente como proyecto de título en la Universidad Andrés Bello.
 No le digo cómo jugar: aprende probando acciones y recibiendo recompensas.
 Comparé una red DQN con un agente de reglas fijas en los niveles 1-1 y 1-2.
-Aquí dejo el código, los registros y dos modelos entrenados para probarlos.
+El repositorio incluye el código, los registros y dos modelos entrenados.
 
 ## Resultados
 
@@ -50,7 +50,7 @@ En Windows, corre antes `$env:DQN_ENV_NAME="SuperMarioBros-1-2-v0"`. Si falla la
 
 La red recibe cuatro imágenes consecutivas del juego, en gris y de 84 × 84 píxeles. Tres capas convolucionales extraen información y dos capas lineales estiman el valor de cada acción. El agente elige entre las acciones de `RIGHT_ONLY`; durante el entrenamiento también toma acciones aleatorias, cada vez con menor frecuencia.
 
-El entorno da recompensas por avanzar y llegar a la meta, con un pequeño costo por paso. El código también permite castigar las muertes y los momentos en que se queda pegado, pero en las corridas que están aquí dejé esos castigos en cero. Primero entrena en un tramo corto del nivel y pasa al nivel completo cuando ya avanza lo suficiente.
+El entorno da recompensas por avanzar y llegar a la meta, con un pequeño costo por paso. El código también permite castigar las muertes y los momentos en que se queda pegado, pero en las corridas incluidas dejé esos castigos en cero. Primero entrena en un tramo corto del nivel y pasa al nivel completo cuando ya avanza lo suficiente.
 
 El agente guarda experiencias y aprende con muestras aleatorias de esa memoria. Usa una segunda red para calcular los objetivos y la actualiza periódicamente. También vuelve a insertar experiencias exitosas con un límite de proporción. El agente de reglas fijas, en cambio, corre hacia la derecha y salta con una probabilidad fija; no aprende.
 
@@ -71,7 +71,7 @@ La importación reúne 20 corridas. El panel muestra las curvas, compara agentes
 |---|---|
 | `agent.py`, `environment.py`, `config.py` | Red, memoria, entorno y parámetros. |
 | `train.py`, `evaluation.py`, `fsm_agent.py` | Entrenamiento, evaluación y agente de reglas. |
-| `play.py` | Reproducción de un modelo. |
+| `play.py` | Demostración de un modelo. |
 | `models/final_reported/` | Pesos seleccionados de los niveles 1-1 y 1-2. |
 | `results/` | CSV y manifiestos de cada corrida. Nombran modelos intermedios que no incluí por su peso. |
 | `database.py`, `ingest_history.py`, `dashboard.py` | Base de datos, importación y panel. |

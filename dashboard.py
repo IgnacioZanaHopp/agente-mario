@@ -1,10 +1,3 @@
-"""
-Executive Streamlit dashboard for Mario AI analytics.
-
-Run with:
-    streamlit run dashboard.py
-"""
-
 from __future__ import annotations
 
 import sqlite3
@@ -28,7 +21,7 @@ TRAIN_SCRIPT = Path("train.py")
 INGEST_SCRIPT = Path("ingest_history.py")
 ROLLING_WINDOW = 100
 MAX_CHART_POINTS = 1400
-ALL_SEEDS_LABEL = "Todas (Promedio Consolidado)"
+ALL_SEEDS_LABEL = "Todas (promedio)"
 FAVICON_PATH = Path(__file__).resolve().parent / "assets" / "favicon.png"
 DEMO_PRESENTATION_CHECKPOINTS = {
     "SuperMarioBros-1-1-v0": Path(
@@ -41,9 +34,9 @@ DEMO_PRESENTATION_CHECKPOINTS = {
     ),
 }
 
-# SQLite identifica la linea base de reglas como FSM; el panel muestra LBR.
+# Conserva FSM como identificador en SQLite y muestra LBR en el panel.
 AGENT_DISPLAY_NAME = {"DQN": "DQN", "FSM": "LBR"}
-AGENT_DISPLAY_DESC = {"DQN": "Deep Q-Network", "FSM": "Linea base de reglas"}
+AGENT_DISPLAY_DESC = {"DQN": "Deep Q-Network", "FSM": "Línea base de reglas"}
 
 
 def agent_display(agent_id: object) -> str:
@@ -51,7 +44,7 @@ def agent_display(agent_id: object) -> str:
 
 
 st.set_page_config(
-    page_title="Mario AI Analytics",
+    page_title="Resultados de Mario",
     page_icon=str(FAVICON_PATH),
     layout="wide",
     initial_sidebar_state="expanded",
@@ -320,7 +313,6 @@ st.markdown(
         letter-spacing: -0.012em;
     }
 
-    /* Fondo con halo sutil */
     [data-testid="stAppViewContainer"] {
         background:
             radial-gradient(1200px 600px at 80% -10%, rgba(56,189,248,0.10), transparent 60%),
@@ -329,13 +321,11 @@ st.markdown(
     }
     .block-container { max-width: 1520px; padding-top: 1.4rem; }
 
-    /* Sidebar */
     [data-testid="stSidebar"] {
         background: linear-gradient(180deg, #0d121c, #0a0e16) !important;
         border-right: 1px solid rgba(255,255,255,0.06);
     }
 
-    /* Hero */
     .hero-panel {
         border: 1px solid rgba(255,255,255,0.07) !important;
         border-radius: 20px !important;
@@ -351,7 +341,6 @@ st.markdown(
     .eyebrow { letter-spacing: 0.16em !important; }
     .hero-copy { color: #d3dbe6 !important; }
 
-    /* Pills */
     .pill {
         border: 1px solid rgba(255,255,255,0.08) !important;
         background: rgba(255,255,255,0.04) !important;
@@ -361,7 +350,6 @@ st.markdown(
     }
     .pill:hover { border-color: var(--blue) !important; color: var(--text) !important; }
 
-    /* Tarjetas KPI / mini / paneles */
     .metric-card, .mini-card, .section-panel {
         border-radius: var(--radius) !important;
         border: 1px solid rgba(255,255,255,0.06) !important;
@@ -385,7 +373,6 @@ st.markdown(
     .metric-label { text-transform: uppercase; letter-spacing: 0.02em; font-size: 0.74rem !important; }
     .mini-value { font-variant-numeric: tabular-nums; }
 
-    /* Tabs */
     [data-testid="stTabs"] [data-baseweb="tab-list"] { gap: 0.4rem; border-bottom: 1px solid rgba(255,255,255,0.07); }
     [data-testid="stTabs"] button { padding: 0.55rem 0.25rem; font-weight: 650; letter-spacing: 0.01em; }
     [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
@@ -393,7 +380,6 @@ st.markdown(
         background: linear-gradient(90deg, var(--red), var(--blue)) !important;
     }
 
-    /* Selects */
     div[data-baseweb="select"] > div {
         border-radius: 12px !important;
         background: #0a1019 !important;
@@ -411,7 +397,6 @@ st.markdown(
         border-radius: 14px !important; box-shadow: var(--shadow-soft);
     }
 
-    /* Scrollbar */
     ::-webkit-scrollbar { width: 10px; height: 10px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #2a3850; border-radius: 999px; border: 2px solid var(--bg); }
@@ -577,16 +562,13 @@ def resolve_checkpoint_path(checkpoint_path: object) -> Optional[Path]:
     if relative_path.exists():
         return relative_path
 
-    # Some historical CSVs use absolute paths from this same workspace.
-    try:
-        parts = path.parts
-        if "models" in parts:
-            model_index = parts.index("models")
-            workspace_path = Path.cwd().joinpath(*parts[model_index:])
-            if workspace_path.exists():
-                return workspace_path
-    except ValueError:
-        pass
+    # Los CSV antiguos pueden contener rutas absolutas de otra ubicación.
+    parts = path.parts
+    if "models" in parts:
+        model_index = parts.index("models")
+        workspace_path = Path.cwd().joinpath(*parts[model_index:])
+        if workspace_path.exists():
+            return workspace_path
 
     return path
 
@@ -783,15 +765,15 @@ def build_seed_ranking(
             ]
         ].copy()
         display.columns = [
-            "Seed",
-            "Exito formal (%)",
+            "Semilla",
+            "Éxito en evaluación (%)",
             "Completados",
-            "Episodios evaluacion",
-            "Reward evaluacion",
+            "Episodios de evaluación",
+            "Recompensa en evaluación",
             "Promedio eje X",
-            "Checkpoint",
+            "Modelo",
         ]
-        return display, "evaluacion formal"
+        return display, "evaluación formal"
 
     filtered_runs = runs[
         (runs["id_agent"] == id_agent) & (runs["id_env"] == id_env)
@@ -811,13 +793,13 @@ def build_seed_ranking(
         ["seed", "completion_rate_pct", "avg_reward", "max_x_pos", "source_file"]
     ].copy()
     display.columns = [
-        "Seed",
-        "Completitud entrenamiento (%)",
-        "Reward entrenamiento",
-        "Maximo eje X",
+        "Semilla",
+        "Éxito en entrenamiento (%)",
+        "Recompensa en entrenamiento",
+        "Mayor avance",
         "Fuente CSV",
     ]
-    return display, "entrenamiento historico"
+    return display, "entrenamiento histórico"
 
 
 def build_agent_benchmark(
@@ -836,17 +818,17 @@ def build_agent_benchmark(
                 {
                     "KPI": "Tasa de Completitud Maxima (%)",
                     "DQN": float(dqn_evaluations["completion_rate"].max()) * 100.0,
-                    "Fuente DQN": "Evaluacion formal",
+                    "Fuente DQN": "Evaluación formal",
                 },
                 {
                     "KPI": "Distancia Horizontal Maxima (Eje X)",
                     "DQN": float(dqn_evaluations["max_x_pos"].max()),
-                    "Fuente DQN": "Evaluacion formal",
+                    "Fuente DQN": "Evaluación formal",
                 },
                 {
                     "KPI": "Recompensa Maxima Obtenida",
                     "DQN": float(dqn_evaluations["avg_reward"].max()),
-                    "Fuente DQN": "Evaluacion formal",
+                    "Fuente DQN": "Evaluación formal",
                 },
             ]
         )
@@ -861,21 +843,21 @@ def build_agent_benchmark(
                     "DQN": float(dqn_runs["completion_rate_pct"].max())
                     if not dqn_runs.empty
                     else 0.0,
-                    "Fuente DQN": "Entrenamiento historico",
+                    "Fuente DQN": "Entrenamiento histórico",
                 },
                 {
                     "KPI": "Distancia Horizontal Maxima (Eje X)",
                     "DQN": float(dqn_runs["max_x_pos"].max())
                     if not dqn_runs.empty
                     else 0.0,
-                    "Fuente DQN": "Entrenamiento historico",
+                    "Fuente DQN": "Entrenamiento histórico",
                 },
                 {
                     "KPI": "Recompensa Maxima Obtenida",
                     "DQN": float(dqn_runs["avg_reward"].max())
                     if not dqn_runs.empty
                     else 0.0,
-                    "Fuente DQN": "Entrenamiento historico",
+                    "Fuente DQN": "Entrenamiento histórico",
                 },
             ]
         )
@@ -885,8 +867,8 @@ def build_agent_benchmark(
         fsm_runs = fsm_runs[fsm_runs["seed"] == seed]
     if fsm_runs.empty:
         notes.append(
-            "No hay corridas de LBR historicas para esta seleccion; las barras de "
-            "LBR quedan en 0 por ausencia de baseline comparable en la base de datos."
+            "No hay corridas de LBR para esta selección. "
+            "Sus barras se muestran en 0 por falta de datos."
         )
 
     fsm_completion = (
@@ -898,9 +880,8 @@ def build_agent_benchmark(
         fsm_reward = float(fsm_runs["avg_reward"].max())
     else:
         notes.append(
-            "La linea base de reglas (LBR) historica no registra reward en sus CSV; "
-            "la barra de recompensa de LBR se muestra como 0 por ausencia de senal, "
-            "no como recompensa real calculada."
+            "Los CSV de LBR no incluyen recompensas. "
+            "La barra en 0 indica falta de datos, no una recompensa calculada."
         )
 
     fsm_values = {
@@ -911,7 +892,7 @@ def build_agent_benchmark(
 
     benchmark = pd.DataFrame(rows)
     benchmark["LBR"] = benchmark["KPI"].map(fsm_values)
-    benchmark["Fuente LBR"] = "Historico baseline reglas"
+    benchmark["Fuente LBR"] = "Corridas del agente de reglas"
     return benchmark, notes
 
 
@@ -974,25 +955,6 @@ def load_episode_series(id_agent: str, id_env: str, seed: Optional[int]) -> pd.D
     )
 
 
-@st.cache_data(ttl=30)
-def load_agent_comparison(id_env: str) -> pd.DataFrame:
-    return read_sql(
-        """
-        SELECT
-            r.id_agent,
-            m.episode,
-            AVG(m.completed) AS completed,
-            AVG(m.max_x_pos) AS max_x_pos
-        FROM episode_metrics m
-        JOIN runs r ON r.id_run = m.id_run
-        WHERE r.id_env = ?
-        GROUP BY r.id_agent, m.episode
-        ORDER BY r.id_agent, m.episode
-        """,
-        (id_env,),
-    )
-
-
 def apply_learning_smoothing(data: pd.DataFrame) -> pd.DataFrame:
     if data.empty:
         return data
@@ -1011,26 +973,6 @@ def apply_learning_smoothing(data: pd.DataFrame) -> pd.DataFrame:
     )
     smoothed["steps_ma"] = smoothed["steps"].rolling(window=window, min_periods=1).mean()
     return smoothed
-
-
-def apply_comparison_smoothing(data: pd.DataFrame) -> pd.DataFrame:
-    if data.empty:
-        return data
-
-    frames = []
-    for _, agent_data in data.groupby("id_agent"):
-        ordered = agent_data.sort_values("episode").copy()
-        window = max(1, min(ROLLING_WINDOW, len(ordered)))
-        ordered["completed_ma"] = (
-            ordered["completed"].rolling(window=window, min_periods=1).mean()
-        )
-        ordered["completion_rate_pct_ma"] = ordered["completed_ma"] * 100.0
-        ordered["max_x_pos_ma"] = (
-            ordered["max_x_pos"].rolling(window=window, min_periods=1).mean()
-        )
-        frames.append(ordered)
-
-    return pd.concat(frames, ignore_index=True)
 
 
 def downsample_by_episode(
@@ -1109,12 +1051,6 @@ def render_mini_card(label: str, value: str) -> None:
     )
 
 
-def chart_frame(data: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
-    if data.empty:
-        return pd.DataFrame()
-    return data.set_index("episode")[columns]
-
-
 def styled_line_chart(
     data: pd.DataFrame,
     y_column: str,
@@ -1123,7 +1059,7 @@ def styled_line_chart(
     height: int = 290,
 ) -> None:
     if data.empty or y_column not in data.columns:
-        st.info("No hay datos suficientes para este grafico.")
+        st.info("No hay datos suficientes para este gráfico.")
         return
 
     chart_data = data[["episode", y_column]].dropna().copy()
@@ -1162,7 +1098,7 @@ def styled_multi_line_chart(
     height: int = 290,
 ) -> None:
     if data.empty:
-        st.info("No hay datos suficientes para este grafico.")
+        st.info("No hay datos suficientes para este gráfico.")
         return
 
     available_columns = [column for column in columns if column in data.columns]
@@ -1187,7 +1123,7 @@ def styled_multi_line_chart(
             ),
             tooltip=[
                 alt.Tooltip("episode:Q", title="Episodio", format=",.0f"),
-                alt.Tooltip("Metrica:N", title="Metrica"),
+                alt.Tooltip("Metrica:N", title="Métrica"),
                 alt.Tooltip("Valor:Q", title="Valor", format=",.2f"),
             ],
         )
@@ -1251,14 +1187,14 @@ def seed_label_to_value(seed_label: str) -> Optional[int]:
 
 if not DB_PATH.exists():
     st.error(
-        "No se encontro mario_analytics.db. Ejecuta primero "
+        "No se encontró mario_analytics.db. Ejecuta primero "
         "`python database.py` y `python ingest_history.py`."
     )
     st.stop()
 
 agents, environments = load_dimension_catalog()
 if agents.empty or environments.empty:
-    st.error("La base de datos no contiene datos historicos suficientes.")
+    st.error("La base de datos no contiene datos históricos suficientes.")
     st.stop()
 
 agent_labels = {
@@ -1269,13 +1205,13 @@ env_labels = {
     row.world_name: row.id_env for row in environments.itertuples()
 }
 
-st.sidebar.title("Panel Ejecutivo")
+st.sidebar.title("Panel de resultados")
 selected_agent_label = st.sidebar.selectbox(
-    "Seleccione el Agente",
+    "Agente",
     options=list(agent_labels.keys()),
 )
 selected_env_label = st.sidebar.selectbox(
-    "Seleccione el Entorno",
+    "Entorno",
     options=list(env_labels.keys()),
 )
 selected_agent = agent_labels[selected_agent_label]
@@ -1283,19 +1219,19 @@ selected_env = env_labels[selected_env_label]
 
 seed_values = load_seed_options(selected_agent, selected_env)
 seed_options = [ALL_SEEDS_LABEL] + [f"Seed {seed}" for seed in seed_values]
-selected_seed_label = st.sidebar.selectbox("Semilla (Seed)", options=seed_options)
+selected_seed_label = st.sidebar.selectbox("Semilla", options=seed_options)
 selected_seed = seed_label_to_value(selected_seed_label)
 
 st.sidebar.divider()
 st.sidebar.caption("Opciones avanzadas")
 audit_mode = st.sidebar.checkbox(
-    "Activar modo auditoria (Ver desglose por corrida)",
+    "Ver detalle por corrida",
     value=False,
 )
 
 st.sidebar.divider()
 st.sidebar.caption(
-    "Datos recuperados en vivo desde SQLite (`mario_analytics.db`)."
+    "Datos de `mario_analytics.db`."
 )
 
 summary = load_summary(selected_agent, selected_env, selected_seed)
@@ -1340,43 +1276,42 @@ benchmark, benchmark_notes = build_agent_benchmark(
 )
 
 if summary.empty:
-    st.warning("No hay datos historicos para la seleccion actual.")
+    st.warning("No hay datos históricos para la selección actual.")
     st.stop()
 
 summary_row = summary.iloc[0]
 world_name = str(summary_row["world_name"])
-seed_context = "todas las semillas" if selected_seed is None else f"seed {selected_seed}"
+seed_context = "todas las semillas" if selected_seed is None else f"semilla {selected_seed}"
 
 header = st.container()
 with header:
     st.markdown(
         f"""
         <div class="hero-panel">
-            <div class="eyebrow">Observatorio RL Mario</div>
-            <h1 class="hero-title">Panel de evidencia experimental</h1>
+            <div class="eyebrow">Agente Mario</div>
+            <h1 class="hero-title">Resultados del agente</h1>
             <p class="hero-copy">
-                Evaluacion ejecutiva de agentes autonomos: inferencia formal,
-                aprendizaje historico y comparacion contra reglas deterministicas.
+                Resultados de evaluación y entrenamiento de DQN,
+                comparados con un agente de reglas fijas.
             </p>
             <div class="context-row">
                 <span class="pill">Agente: {agent_display(selected_agent)}</span>
                 <span class="pill">Entorno: {world_name}</span>
                 <span class="pill">Muestra: {seed_context}</span>
-                <span class="pill">Ventana MA: {ROLLING_WINDOW} episodios</span>
+                <span class="pill">Media móvil: {ROLLING_WINDOW} episodios</span>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
     evidence_message = (
-        "Los KPIs principales usan evaluacion formal de inferencia. Las curvas "
-        "inferiores muestran entrenamiento historico suavizado, para explicar "
-        "el proceso sin confundirlo con el resultado final del modelo."
+        "Los resultados principales provienen de evaluaciones separadas. "
+        "Las curvas muestran el entrenamiento con una media móvil."
     )
     if selected_agent == "FSM":
         evidence_message = (
-            "La LBR no genera checkpoints entrenados; sus KPIs se calculan desde "
-            "las corridas historicas persistidas en SQLite."
+            "La LBR no aprende ni guarda modelos. Sus resultados provienen "
+            "de las corridas registradas en SQLite."
         )
     st.markdown(
         f"""
@@ -1394,44 +1329,44 @@ with kpi_area:
     uses_lbr_history = selected_agent == "FSM" and not has_formal_eval
 
     if uses_lbr_history:
-        success_label = "Tasa de Exito Historica"
+        success_label = "Éxito histórico"
         success_value = format_percent(summary_row["avg_completion_rate_pct"])
-        success_caption = "Promedio historico de la linea base de reglas."
-        x_label = "Maximo Eje X Historico"
+        success_caption = "Promedio histórico de la línea base de reglas."
+        x_label = "Mayor avance histórico"
         x_value = format_number(summary_row["max_x_pos"])
         x_caption = "Mayor distancia horizontal registrada por LBR."
-        reward_label = "Reward Promedio Historico"
+        reward_label = "Recompensa media histórica"
         reward_value = (
             format_number(summary_row["avg_reward"], decimals=2)
             if not pd.isna(summary_row["avg_reward"])
             else "Sin dato"
         )
-        reward_caption = "El CSV historico de este mundo no incluye reward."
+        reward_caption = "El CSV de este mundo no incluye recompensas."
         checkpoint_value = "No aplica"
-        eval_episodes_label = "Episodios historicos LBR"
+        eval_episodes_label = "Episodios de LBR"
         eval_episodes_value = format_number(summary_row["total_episodes"])
-        completed_label = "Completados historicos"
+        completed_label = "Completados en el histórico"
         completed_value = format_number(summary_row["completed_episodes"])
     else:
         formal_success = best_eval["completion_rate"] if has_formal_eval else None
         formal_reward = best_eval["avg_reward"] if has_formal_eval else None
-        success_label = "Tasa de Exito del Mejor Modelo"
+        success_label = "Éxito del mejor modelo"
         success_value = formal_percent(formal_success)
-        success_caption = "Evaluacion formal de inferencia sobre checkpoint entrenado."
-        x_label = "Maximo Eje X Evaluado"
+        success_caption = "Evaluación del modelo entrenado."
+        x_label = "Mayor avance evaluado"
         x_value = format_number(
             best_eval["max_x_pos"] if has_formal_eval else summary_row["max_x_pos"]
         )
         x_caption = "Mayor distancia horizontal alcanzada por el mejor modelo."
-        reward_label = "Reward Promedio Evaluacion"
+        reward_label = "Recompensa media en evaluación"
         reward_value = format_number(formal_reward, decimals=2)
-        reward_caption = "Recompensa promedio registrada durante evaluacion formal."
+        reward_caption = "Recompensa media durante la evaluación."
         checkpoint_value = str(best_eval["checkpoint_name"]) if has_formal_eval else "-"
-        eval_episodes_label = "Episodios evaluacion formal"
+        eval_episodes_label = "Episodios de evaluación"
         eval_episodes_value = format_number(
             best_eval["eval_episodes"] if has_formal_eval else None
         )
-        completed_label = "Completados en evaluacion"
+        completed_label = "Completados en evaluación"
         completed_value = format_number(
             best_eval["completed_count"] if has_formal_eval else None
         )
@@ -1445,9 +1380,9 @@ with kpi_area:
         )
     with kpi_cols[1]:
         render_metric_card(
-            "Completitud Historica",
+            "Éxito durante el entrenamiento",
             format_percent(summary_row["avg_completion_rate_pct"]),
-            "Promedio de entrenamiento; incluye exploracion y fallos iniciales.",
+            "Promedio de entrenamiento; incluye exploración y fallos iniciales.",
             "accent-blue",
         )
     with kpi_cols[2]:
@@ -1467,7 +1402,7 @@ with kpi_area:
 
 eval_context_cols = st.columns([1, 1, 1])
 with eval_context_cols[0]:
-    render_mini_card("Checkpoint evaluado", checkpoint_value)
+    render_mini_card("Modelo evaluado", checkpoint_value)
 with eval_context_cols[1]:
     render_mini_card(eval_episodes_label, eval_episodes_value)
 with eval_context_cols[2]:
@@ -1475,27 +1410,26 @@ with eval_context_cols[2]:
 
 context_cols = st.columns([1, 1, 1])
 with context_cols[0]:
-    render_mini_card("Corridas entrenamiento", format_number(summary_row["total_runs"]))
+    render_mini_card("Corridas de entrenamiento", format_number(summary_row["total_runs"]))
 with context_cols[1]:
-    render_mini_card("Promedio eje X entrenamiento", format_number(summary_row["avg_x_pos"]))
+    render_mini_card("Avance medio en entrenamiento", format_number(summary_row["avg_x_pos"]))
 with context_cols[2]:
-    render_mini_card("Episodios historicos", format_number(summary_row["total_episodes"]))
+    render_mini_card("Episodios históricos", format_number(summary_row["total_episodes"]))
 
 if best_eval is None and selected_agent != "FSM":
     st.warning(
-        "No se encontraron CSVs de evaluacion formal para esta seleccion. "
-        "Los KPIs principales quedan sin resultado final y solo se muestran "
-        "metricas historicas de entrenamiento."
+        "No hay CSV de evaluación para esta selección. "
+        "Solo se muestran los datos de entrenamiento."
     )
 
-with st.expander("Fuente del KPI principal", expanded=False):
+with st.expander("Fuente de los resultados", expanded=False):
     if best_eval is not None:
         st.markdown(
             f"""
             - Fuente: `{best_eval['source_file']}`
-            - Checkpoint: `{best_eval['checkpoint_name']}`
-            - Tasa formal: `{formal_percent(best_eval['completion_rate'])}`
-            - Evaluacion: `{format_number(best_eval['completed_count'])}` completados
+            - Modelo: `{best_eval['checkpoint_name']}`
+            - Éxito en evaluación: `{formal_percent(best_eval['completion_rate'])}`
+            - Evaluación: `{format_number(best_eval['completed_count'])}` completados
               de `{format_number(best_eval['eval_episodes'])}` episodios
             """
         )
@@ -1504,89 +1438,82 @@ with st.expander("Fuente del KPI principal", expanded=False):
             reward_source = (
                 format_number(summary_row["avg_reward"], decimals=2)
                 if not pd.isna(summary_row["avg_reward"])
-                else "No registrado en los CSV historicos"
+                else "No registrado en los CSV históricos"
             )
             st.markdown(
                 f"""
                 - Fuente: `mario_analytics.db`
-                - Agente: `LBR - Linea base de reglas`
-                - Corridas historicas: `{format_number(summary_row['total_runs'])}`
-                - Episodios historicos: `{format_number(summary_row['total_episodes'])}`
-                - Completados historicos: `{format_number(summary_row['completed_episodes'])}`
-                - Reward historico: `{reward_source}`
+                - Agente: `LBR - Línea base de reglas`
+                - Corridas históricas: `{format_number(summary_row['total_runs'])}`
+                - Episodios históricos: `{format_number(summary_row['total_episodes'])}`
+                - Completados históricos: `{format_number(summary_row['completed_episodes'])}`
+                - Recompensa histórica: `{reward_source}`
                 """
             )
         else:
-            st.markdown("Sin evaluacion formal disponible para esta seleccion.")
+            st.markdown("Sin evaluación formal disponible para esta selección.")
 
 training_cols = st.columns([1, 1, 1])
 with training_cols[0]:
     render_mini_card(
-        "Reward promedio entrenamiento",
+        "Recompensa media en entrenamiento",
         format_number(summary_row["avg_reward"], decimals=2),
     )
 with training_cols[1]:
-    render_mini_card("Maximo eje X entrenamiento", format_number(summary_row["max_x_pos"]))
+    render_mini_card("Mayor avance en entrenamiento", format_number(summary_row["max_x_pos"]))
 with training_cols[2]:
-    render_mini_card("Pasos promedio entrenamiento", format_number(summary_row["avg_steps"]))
+    render_mini_card("Pasos medios en entrenamiento", format_number(summary_row["avg_steps"]))
 
-with st.expander("Resumen funcional del sistema", expanded=False):
+with st.expander("Cómo funciona", expanded=False):
     st.markdown(
         """
-        - **Arquitectura por capas:** el panel (presentacion) consume datos de
-          SQLite (persistencia), que registran la actividad de los agentes sobre
-          el entorno de simulacion. Las capas operan de forma desacoplada.
-        - **Agentes:** un agente DQN (aprendizaje por refuerzo) y una linea base
-          de reglas (LBR), comparables en *Comparacion DQN vs LBR* y *Modo Demo*.
-        - **Persistencia:** los KPIs, curvas y tablas se recuperan desde
-          `mario_analytics.db` (tablas `runs` y `episode_metrics`).
-        - **Monitoreo:** KPIs ejecutivos, curvas de aprendizaje y comparacion de
-          resultados en las pestanas siguientes.
+        - DQN aprende jugando; la línea base de reglas (LBR) usa reglas fijas.
+        - El panel lee las corridas y sus métricas desde `mario_analytics.db`.
+        - Las pestañas muestran resultados, curvas de aprendizaje y una demo.
         """
     )
 
 overview_tab, learning_tab, comparison_tab, live_tab, training_tab = st.tabs(
     [
-        "Resumen Ejecutivo",
-        "Mejor Entrenamiento",
-        "Comparacion DQN vs LBR",
-        "Modo Demo",
-        "Entrenamiento Local",
+        "Resumen",
+        "Mejor entrenamiento",
+        "DQN y LBR",
+        "Demo",
+        "Entrenamiento local",
     ]
 )
 
 with overview_tab:
     st.caption(
-        "Indicadores de desempeno y resultados comparativos."
+        "Resultados de los agentes."
     )
     left, right = st.columns([1.05, 0.95])
     with left:
-        st.subheader("Lectura ejecutiva")
+        st.subheader("Cómo leer los resultados")
         st.markdown(
             """
             <div class="section-copy">
-            Este panel traduce telemetria tecnica del entrenamiento en indicadores
-            auditables: avance horizontal, recompensa, completitud y estabilidad.
-            Las curvas usan media movil para mostrar la tendencia real del
-            aprendizaje y no la variacion de cada episodio.
+            El panel muestra avance, recompensa y episodios completados.
+            Las curvas usan una media móvil para facilitar la lectura
+            de la tendencia entre episodios.
             </div>
             """,
             unsafe_allow_html=True,
         )
         st.markdown("")
         st.info(
-            "Cuando seleccionas Todas, el sistema promedia primero las corridas "
-            "historicas por episodio y luego aplica rolling average de 100 episodios."
+            "Al elegir Todas, se promedian las corridas por episodio "
+            "y luego se aplica una media móvil de 100 episodios."
         )
     with right:
-        st.subheader("Datos consolidados")
+        st.subheader("Datos seleccionados")
         overview_data = pd.DataFrame(
             [
                 {"Indicador": "Agente", "Valor": selected_agent},
                 {"Indicador": "Entorno", "Valor": world_name},
                 {"Indicador": "Semilla", "Valor": seed_context},
                 {
-                    "Indicador": "Corridas historicas",
+                    "Indicador": "Corridas históricas",
                     "Valor": format_number(summary_row["total_runs"]),
                 },
                 {
@@ -1594,7 +1521,7 @@ with overview_tab:
                     "Valor": format_number(summary_row["total_episodes"]),
                 },
                 {
-                    "Indicador": "Progreso maximo",
+                    "Indicador": "Mayor avance",
                     "Valor": format_number(summary_row["max_x_pos"]),
                 },
             ]
@@ -1603,11 +1530,11 @@ with overview_tab:
 
     st.subheader("Progreso horizontal suavizado")
     if metrics.empty:
-        st.info("No hay metricas suficientes para graficar esta seleccion.")
+        st.info("No hay métricas suficientes para graficar esta selección.")
     else:
         styled_line_chart(metrics, "max_x_pos_ma", "Eje X promedio", "#34d399")
 
-    st.subheader("Top de Mejores Semillas")
+    st.subheader("Mejores semillas")
     seed_ranking, ranking_source = build_seed_ranking(
         seed_ranking_evaluations,
         runs,
@@ -1615,9 +1542,9 @@ with overview_tab:
         selected_env,
     )
     if seed_ranking.empty:
-        st.info("No hay informacion suficiente para construir ranking de semillas.")
+        st.info("No hay datos suficientes para comparar semillas.")
     else:
-        st.caption(f"Ranking basado en {ranking_source}.")
+        st.caption(f"Ordenadas según {ranking_source}.")
         st.dataframe(seed_ranking, width="stretch", hide_index=True)
 
 with learning_tab:
@@ -1625,10 +1552,10 @@ with learning_tab:
     if best_dqn_eval_for_env is not None:
         best_cols = st.columns(4)
         with best_cols[0]:
-            render_mini_card("Seed seleccionada", f"Seed {best_review_seed}")
+            render_mini_card("Semilla seleccionada", f"Semilla {best_review_seed}")
         with best_cols[1]:
             render_mini_card(
-                "Exito formal",
+                "Éxito en evaluación",
                 formal_percent(best_dqn_eval_for_env["completion_rate"]),
             )
         with best_cols[2]:
@@ -1638,79 +1565,81 @@ with learning_tab:
                 f"{format_number(best_dqn_eval_for_env['eval_episodes'])}",
             )
         with best_cols[3]:
-            render_mini_card("Checkpoint", str(best_dqn_eval_for_env["checkpoint_name"]))
+            render_mini_card("Modelo", str(best_dqn_eval_for_env["checkpoint_name"]))
         st.info(
-            "Esta vista usa automaticamente el mejor DQN formal del mundo "
-            "seleccionado. Asi puedes revisar una curva representativa y luego "
-            "ejecutar el mismo checkpoint en Modo Demo."
+            "Se muestra el entrenamiento del DQN con mejor evaluación "
+            "en este mundo. Puedes ver el modelo jugar en la pestaña Demo."
         )
     else:
         st.warning(
-            "No hay evaluacion formal DQN para este mundo. Se muestran las "
-            "metricas disponibles segun los filtros laterales."
+            "No hay evaluación formal DQN para este mundo. Se muestran las "
+            "métricas disponibles según los filtros laterales."
         )
 
     if review_metrics.empty:
-        st.info("No hay metricas suficientes para graficar esta seleccion.")
+        st.info("No hay métricas suficientes para graficar esta selección.")
     else:
         top_cols = st.columns([1, 1])
         with top_cols[0]:
-            st.subheader("Reward - media movil 100")
+            st.subheader("Recompensa: media móvil de 100 episodios")
             st.markdown(
-                "<div class='section-copy'>Senal de desempeno suavizada. "
-                "La pendiente permite evaluar si el agente mejora con la experiencia.</div>",
+                "<div class='section-copy'>Recompensa media durante "
+                "el entrenamiento.</div>",
                 unsafe_allow_html=True,
             )
-            styled_line_chart(review_metrics, "reward_ma", "Reward MA100", "#f59e0b")
+            styled_line_chart(review_metrics, "reward_ma", "Recompensa MA100", "#f59e0b")
         with top_cols[1]:
-            st.subheader("Completitud - media movil 100")
+            st.subheader("Éxito: media móvil de 100 episodios")
             st.markdown(
-                "<div class='section-copy'>Porcentaje de exito reciente. "
+                "<div class='section-copy'>Porcentaje de éxito reciente. "
                 "Un valor de 80 equivale a 80% de episodios exitosos en la ventana.</div>",
                 unsafe_allow_html=True,
             )
             styled_line_chart(
                 review_metrics,
                 "completion_rate_pct_ma",
-                "Completitud MA100 (%)",
+                "Éxito MA100 (%)",
                 "#38bdf8",
             )
 
-        st.subheader("Optimizacion del modelo")
+        st.subheader("Ajuste del modelo")
         opt_cols = st.columns([1, 1])
         with opt_cols[0]:
-            styled_line_chart(review_metrics, "loss_ma", "Loss MA100", "#f43f5e")
-            st.caption("Loss suavizado: estabilidad del ajuste de la red.")
+            styled_line_chart(review_metrics, "loss_ma", "Pérdida MA100", "#f43f5e")
+            st.caption("Pérdida media durante el ajuste de la red.")
         with opt_cols[1]:
-            styled_line_chart(review_metrics, "epsilon", "Epsilon", "#38bdf8")
-            st.caption("Epsilon sin suavizado severo: exploracion hacia explotacion.")
+            styled_line_chart(review_metrics, "epsilon", "Épsilon", "#38bdf8")
+            st.caption("Épsilon indica la probabilidad de elegir una acción al azar.")
 
 with comparison_tab:
     st.caption(
-        "Aprendizaje por refuerzo (DQN) frente a linea base de reglas "
-        "deterministas (LBR)."
+        "Agente que aprende (DQN) y agente de reglas fijas (LBR)."
     )
-    st.subheader(f"Comparacion ejecutiva DQN vs LBR en {world_name}")
+    st.subheader(f"DQN y LBR en {world_name}")
     st.info(
-        "DQN optimiza su politica mediante experimentacion y Deep Learning, "
-        "logrando superar obstaculos complejos. La LBR opera mediante reglas "
-        "rigidas (If-Else), por lo que no aprende ni adapta su estrategia ante "
-        "variaciones topograficas, estancandose estructuralmente."
+        "DQN aprende a elegir acciones a partir de las recompensas. "
+        "La LBR corre y salta con reglas fijas; no aprende de sus intentos."
     )
 
     if benchmark.empty:
-        st.info("No hay datos suficientes para construir el benchmark comparativo.")
+        st.info("No hay datos suficientes para comparar los agentes.")
     else:
         st.markdown(
-            "<div class='section-copy'>La comparacion usa el mejor resultado formal "
-            "disponible para DQN y el resumen historico de la linea base de reglas "
-            "(LBR). Se evita comparar ambos como series temporales porque la LBR no "
-            "tiene proceso de aprendizaje.</div>",
+            "<div class='section-copy'>Se compara el mejor resultado evaluado "
+            "de DQN con las corridas de LBR. La LBR no tiene una curva de "
+            "aprendizaje porque sus reglas no cambian.</div>",
             unsafe_allow_html=True,
         )
 
+        benchmark_display = benchmark.replace(
+            {"KPI": {
+                "Tasa de Completitud Maxima (%)": "Éxito máximo (%)",
+                "Distancia Horizontal Maxima (Eje X)": "Mayor avance (eje X)",
+                "Recompensa Maxima Obtenida": "Mayor recompensa",
+            }}
+        )
         bar_cols = st.columns(3)
-        for index, row in benchmark.iterrows():
+        for index, row in benchmark_display.iterrows():
             chart_data = pd.DataFrame(
                 {
                     "Agente": ["DQN", "LBR"],
@@ -1728,15 +1657,14 @@ with comparison_tab:
             for note in benchmark_notes:
                 st.warning(note)
 
-        st.subheader("Tabla de benchmark")
-        st.dataframe(benchmark, width="stretch", hide_index=True)
+        st.subheader("Comparación de resultados")
+        st.dataframe(benchmark_display, width="stretch", hide_index=True)
 
 with live_tab:
     st.caption(
-        "Ejecucion del agente DQN entrenado (inferencia) sobre el entorno de "
-        "simulacion."
+        "Mira cómo juega el agente DQN entrenado."
     )
-    st.subheader("Modo Demo")
+    st.subheader("Demo")
     demo_checkpoint = (
         resolve_checkpoint_path(DEMO_PRESENTATION_CHECKPOINTS.get(selected_env))
         or (
@@ -1769,25 +1697,25 @@ with live_tab:
             value=5,
             step=1,
             help=(
-                "Frames de espera al inicio de cada episodio. Da variacion para "
+                "Frames de espera al inicio de cada episodio. Da variación para "
                 "que no se repita siempre la misma corrida. 0 = determinista."
             ),
         )
     with inf_cols[2]:
         inf_epsilon = st.number_input(
-            "Epsilon (exploracion)",
+            "Épsilon (exploración)",
             min_value=0.0,
             max_value=0.5,
             value=0.05,
             step=0.01,
             format="%.2f",
             help=(
-                "Probabilidad de accion aleatoria durante el juego. 0 = juego "
-                "limpio; 0.05 imita la evaluacion formal del 68%."
+                "Probabilidad de acción aleatoria durante el juego. 0 = sin azar; "
+                "0.05 imita la evaluación del 68%."
             ),
         )
     if st.button(
-        "Ejecutar Demo Visual del DQN",
+        "Ver jugar al DQN",
         disabled=not demo_available,
         type="primary",
     ):
@@ -1800,25 +1728,24 @@ with live_tab:
                 epsilon=float(inf_epsilon),
             )
             st.success(
-                f"Inferencia lanzada en proceso {pid} "
+                f"Demo iniciada en el proceso {pid} "
                 f"({int(inf_episodes)} episodios). "
-                "La ventana del juego deberia abrirse aparte y mostrar la corrida "
-                "visual del mundo seleccionado."
+                "El juego se abrirá en otra ventana."
             )
         except Exception as exc:
-            st.error(f"No se pudo ejecutar la inferencia: {exc}")
+            st.error(f"No se pudo iniciar la demo: {exc}")
 
     if not demo_available:
         if best_dqn_eval_for_env is None:
-            st.info("No hay evaluacion formal DQN con checkpoint para este mundo.")
+            st.info("No hay un modelo DQN evaluado para este mundo.")
         elif demo_checkpoint is None or not demo_checkpoint.exists():
-            st.warning("El checkpoint seleccionado no existe en disco.")
+            st.warning("El modelo seleccionado no existe en disco.")
         elif not PLAY_SCRIPT.exists():
-            st.warning("No se encontro play.py para ejecutar la inferencia.")
+            st.warning("No se encontró play.py para iniciar la demo.")
 
     demo_metrics = review_metrics if not review_metrics.empty else metrics
     if demo_metrics.empty:
-        st.info("No hay metricas suficientes para activar el modo demo.")
+        st.info("No hay métricas suficientes para mostrar la curva.")
     else:
         min_episode = int(demo_metrics["episode"].min())
         max_episode = int(demo_metrics["episode"].max())
@@ -1832,8 +1759,8 @@ with live_tab:
                     value=max_episode,
                     step=max(1, (max_episode - min_episode) // 50 or 1),
                     help=(
-                        "Escribe el numero de episodio historico que quieres "
-                        "inspeccionar (entre "
+                        "Escribe el número de episodio histórico que quieres "
+                        "revisar (entre "
                         f"{min_episode} y {max_episode})."
                     ),
                 )
@@ -1860,10 +1787,10 @@ with live_tab:
         live_cols = st.columns(4)
         if not current_row.empty:
             row = current_row.iloc[0]
-            live_cols[0].metric("Reward MA100", format_number(row["reward_ma"]))
+            live_cols[0].metric("Recompensa MA100", format_number(row["reward_ma"]))
             live_cols[1].metric("Eje X MA100", format_number(row["max_x_pos_ma"]))
             live_cols[2].metric(
-                "Completitud MA100",
+                "Éxito MA100",
                 format_percent(row["completion_rate_pct_ma"]),
             )
             live_cols[3].metric("Muestras", format_number(row["samples"]))
@@ -1872,24 +1799,23 @@ with live_tab:
             live_window,
             ["reward_ma", "max_x_pos_ma", "completion_rate_pct_ma"],
             {
-                "reward_ma": "Reward MA100",
+                "reward_ma": "Recompensa MA100",
                 "max_x_pos_ma": "Eje X MA100",
-                "completion_rate_pct_ma": "Completitud MA100",
+                "completion_rate_pct_ma": "Éxito MA100",
             },
         )
 
 with training_tab:
     st.caption(
-        "El frontend lanza el backend de entrenamiento, que escribe resultados "
-        "e importa metricas a SQLite."
+        "Entrena un agente en este equipo y luego importa sus resultados."
     )
-    st.subheader("Laboratorio de entrenamiento local")
+    st.subheader("Entrenamiento local")
     st.markdown(
         """
         <div class="section-copy">
-        Lanza nuevas corridas desde el dashboard sin bloquear la interfaz.
-        Cada ejecucion escribe CSV, manifest, checkpoints y un log local; cuando
-        termine, puedes importarla a SQLite para que aparezca en los graficos.
+        Inicia un entrenamiento y sigue usando el panel.
+        Cada corrida guarda resultados, modelos y un registro local.
+        Al terminar, importa los resultados para verlos en los gráficos.
         </div>
         """,
         unsafe_allow_html=True,
@@ -1919,14 +1845,13 @@ with training_tab:
                 value=5,
                 step=1,
                 help=(
-                    "Para probar en vivo usa un valor bajo "
-                    "(1, 3, 5 o 10). Los resultados reales se muestran desde "
-                    "SQLite, no se reentrenan en la demo."
+                    "Para una prueba corta, usa 1, 3, 5 o 10 episodios. "
+                    "La demo usa un modelo ya entrenado."
                 ),
             )
         with run_cols[3]:
             training_seed = st.number_input(
-                "Seed",
+                "Semilla",
                 min_value=0,
                 max_value=999999,
                 value=42,
@@ -1936,22 +1861,22 @@ with training_tab:
         exec_cols = st.columns(2)
         with exec_cols[0]:
             training_render = st.checkbox(
-                "Render visual",
+                "Mostrar el juego",
                 value=False,
-                help="Muestra la ventana del emulador. Es mas lento.",
+                help="Muestra la ventana del emulador. Es más lento.",
             )
         with exec_cols[1]:
             training_require_cuda = st.checkbox(
                 "Exigir CUDA",
                 value=False,
-                help="Activalo solo si tienes GPU/CUDA disponible.",
+                help="Actívalo solo si tienes una GPU con CUDA.",
             )
 
-        with st.expander("Hiperparametros avanzados", expanded=False):
+        with st.expander("Parámetros avanzados", expanded=False):
             hp_cols = st.columns(4)
             with hp_cols[0]:
                 learning_rate = st.number_input(
-                    "Learning rate",
+                    "Tasa de aprendizaje",
                     min_value=0.000001,
                     max_value=0.01,
                     value=0.00005,
@@ -1960,7 +1885,7 @@ with training_tab:
                 )
             with hp_cols[1]:
                 epsilon_min = st.number_input(
-                    "Epsilon minimo",
+                    "Épsilon mínimo",
                     min_value=0.0,
                     max_value=1.0,
                     value=0.05,
@@ -1969,7 +1894,7 @@ with training_tab:
                 )
             with hp_cols[2]:
                 epsilon_decay_episodes = st.number_input(
-                    "Epsilon decay episodios",
+                    "Episodios para reducir épsilon",
                     min_value=1,
                     max_value=100000,
                     value=max(50, int(training_episodes)),
@@ -1977,7 +1902,7 @@ with training_tab:
                 )
             with hp_cols[3]:
                 x_reward_scale = st.number_input(
-                    "Reward escala eje X",
+                    "Escala de recompensa por avance",
                     min_value=0.0,
                     max_value=2.0,
                     value=0.1,
@@ -1988,7 +1913,7 @@ with training_tab:
             hp_cols_2 = st.columns(3)
             with hp_cols_2[0]:
                 train_death_penalty = st.number_input(
-                    "Penalizacion muerte",
+                    "Penalización por muerte",
                     min_value=0.0,
                     max_value=50.0,
                     value=6.0,
@@ -1997,7 +1922,7 @@ with training_tab:
                 )
             with hp_cols_2[1]:
                 model_checkpoint_every = st.number_input(
-                    "Checkpoint cada N episodios",
+                    "Guardar modelo cada N episodios",
                     min_value=0,
                     max_value=100000,
                     value=1000,
@@ -2005,7 +1930,7 @@ with training_tab:
                 )
             with hp_cols_2[2]:
                 evaluation_random_start_max = st.number_input(
-                    "Random start evaluacion",
+                    "Espera aleatoria en evaluación",
                     min_value=0,
                     max_value=60,
                     value=5,
@@ -2028,19 +1953,19 @@ with training_tab:
                 )
             with hp_cols_3[1]:
                 batch_size = st.number_input(
-                    "Batch size",
+                    "Tamaño del lote",
                     min_value=8,
                     max_value=1024,
                     value=64,
                     step=8,
                     help=(
-                        "Tamano del lote muestreado del replay buffer en cada "
-                        "actualizacion de la red."
+                        "Experiencias que se toman de la memoria en cada "
+                        "actualización de la red."
                     ),
                 )
 
         launch_training = st.form_submit_button(
-            "Lanzar entrenamiento local",
+            "Iniciar entrenamiento",
             type="primary",
             disabled=not TRAIN_SCRIPT.exists(),
         )
@@ -2068,13 +1993,13 @@ with training_tab:
             )
             st.session_state["local_training_runs"].insert(0, launched_run)
             st.success(
-                f"Entrenamiento lanzado en proceso {launched_run['pid']}. "
-                "Puedes revisar el log mientras termina."
+                f"Entrenamiento iniciado en el proceso {launched_run['pid']}. "
+                "Puedes revisar el registro mientras termina."
             )
         except Exception as exc:
-            st.error(f"No se pudo lanzar el entrenamiento: {exc}")
+            st.error(f"No se pudo iniciar el entrenamiento: {exc}")
 
-    st.subheader("Corridas lanzadas desde este panel")
+    st.subheader("Corridas iniciadas desde el panel")
     if st.session_state["local_training_runs"]:
         st.dataframe(
             pd.DataFrame(st.session_state["local_training_runs"]),
@@ -2082,7 +2007,7 @@ with training_tab:
             hide_index=True,
         )
     else:
-        st.info("Aun no hay corridas lanzadas en esta sesion del dashboard.")
+        st.info("Aún no hay corridas iniciadas en esta sesión.")
 
     import_cols = st.columns([1, 2])
     with import_cols[0]:
@@ -2092,8 +2017,8 @@ with training_tab:
         )
     with import_cols[1]:
         st.caption(
-            "Usa este boton cuando el proceso ya haya finalizado. Refresca la "
-            "base SQLite con los CSV nuevos bajo results/."
+            "Al terminar el entrenamiento, importa los CSV nuevos de results/ "
+            "a la base de datos."
         )
 
     if import_finished:
@@ -2101,23 +2026,23 @@ with training_tab:
             result = import_completed_training_runs()
             st.cache_data.clear()
             if result.returncode == 0:
-                st.success("Importacion ejecutada correctamente.")
+                st.success("Importación terminada.")
             else:
-                st.error(f"Importacion termino con codigo {result.returncode}.")
+                st.error(f"La importación terminó con código {result.returncode}.")
             output_text = "\n".join(
                 text for text in [result.stdout, result.stderr] if text
             ).strip()
             if output_text:
                 st.code(output_text[-5000:])
         except Exception as exc:
-            st.error(f"No se pudo importar la evidencia nueva: {exc}")
+            st.error(f"No se pudieron importar los resultados: {exc}")
 
 if audit_mode:
     st.divider()
-    st.subheader("Modo auditoria: desglose por corrida")
+    st.subheader("Detalle por corrida")
     st.markdown(
-        "<div class='audit-note'>Vista secundaria para revisar el desglose por "
-        "CSV importado, semilla y corrida individual.</div>",
+        "<div class='audit-note'>Datos de cada corrida, con su semilla "
+        "y archivo CSV.</div>",
         unsafe_allow_html=True,
     )
     audit_data = runs[

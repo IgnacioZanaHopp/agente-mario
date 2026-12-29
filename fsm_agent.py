@@ -15,19 +15,10 @@ CSV_COLUMNS = ["episode", "completion_rate", "max_x", "steps"]
 
 
 class FSMAgent:
-    """
-    Agente simple basado en reglas.
-
-    Usa las acciones de RIGHT_ONLY envueltas por JoypadSpace.
-    Corre hacia la derecha (3) y salta mientras corre (4) con
-    la probabilidad indicada por jump_probability.
-    """
-
     def __init__(self, jump_probability=0.08):
         self.jump_probability = jump_probability
 
     def select_action(self, state):
-        # Camina hacia la derecha y salta ocasionalmente para superar obstaculos.
         if random.random() < self.jump_probability:
             return 4
         return 3
@@ -101,13 +92,13 @@ def run_fsm_agent(episodes=500, seed=None, output="results", render=False):
 
     env.close()
     print(f"Entorno evaluado: {EVAL_ENV_NAME}")
-    print(f"Metricas guardadas en {metrics_path}")
+    print(f"Métricas guardadas en {metrics_path}")
     return metrics_path
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Ejecutar baseline FSM en Super Mario Bros"
+        description="Ejecutar el agente de reglas en Super Mario Bros"
     )
     parser.add_argument("--episodes", type=int, default=500)
     parser.add_argument("--seed", type=int, default=None)

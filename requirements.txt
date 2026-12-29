@@ -1,44 +1,24 @@
-# ============================================================
-#  Dependencias del proyecto - Framework DQN (Mario)
-#  Python 3.11 (probado en 3.11.0)
-#
-#  Instalacion (Windows PowerShell):
-#     python -m venv .venv
-#     .\.venv\Scripts\Activate.ps1
-#     python -m pip install --upgrade pip
-#     pip install -r requirements.txt
-#
-#  Notas de instalacion:
-#   - nes-py compila una extension en C/C++:
-#       Windows -> instalar "Microsoft C++ Build Tools"
-#       Linux   -> sudo apt install build-essential
-#   - El stack gym 0.23.1 / nes-py necesita setuptools<66 y wheel.
-#       Si la instalacion de gym falla, ejecuta primero:
-#       pip install "setuptools<66" wheel
-#   - torch: este proyecto se entreno con la build CUDA 2.11.0+cu128.
-#       El torch indicado abajo sirve para CPU (demo/inferencia).
-#       Para GPU instala torch desde el indice oficial de PyTorch:
-#       pip install torch --index-url https://download.pytorch.org/whl/cu128
-# ============================================================
+# Python 3.11 (probado en 3.11.0).
+# nes-py compila una extensión C/C++: requiere Microsoft C++ Build Tools
+# en Windows o build-essential en Linux.
+# Gym 0.23.1 necesita setuptools<66 y wheel. Si falla la instalación:
+# pip install "setuptools<66" wheel
+# El entrenamiento usó PyTorch 2.11.0+cu128; para la demo basta CPU.
+# Para CUDA: pip install torch --index-url https://download.pytorch.org/whl/cu128
 
-# --- Entorno de simulacion (versiones sensibles, no cambiar) ---
 gym==0.23.1
 nes-py==8.2.1
 gym-super-mario-bros==7.4.0
 
-# --- Computo / Deep Learning ---
 numpy==1.26.4
 torch>=2.0.0
 opencv-python==4.11.0.86
 
-# --- Backend de datos y analitica ---
 pandas==3.0.2
 matplotlib==3.10.9
 
-# --- Dashboard (frontend) ---
 streamlit==1.58.0
 altair==6.2.1
 pyarrow==22.0.0  # las versiones nuevas exigen NumPy 2
 
-# --- Pruebas ---
 pytest==9.1.0

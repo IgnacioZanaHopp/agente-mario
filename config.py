@@ -62,7 +62,6 @@ def _epsilon_decay_episodes(default, epsilon_min):
 
 TRAINING_VERSION = _env_str("DQN_TRAINING_VERSION", "v16_rescue")
 
-# Configuracion general del entorno
 ENV_NAME = _env_str("DQN_ENV_NAME", "SuperMarioBros-1-1-v0")
 LEVEL_ID = _env_str("DQN_LEVEL_ID", _level_id_from_env(ENV_NAME))
 WORLD_NAME = _env_str("DQN_WORLD_NAME", _world_name_from_level(LEVEL_ID))
@@ -71,7 +70,6 @@ FRAME_SIZE = 84
 FRAME_STACK = 4
 FRAME_SKIP = 4
 
-# Entrenamiento
 EPISODES = _env_int("DQN_EPISODES", 50_000)
 DEFAULT_SEED = _env_int("DQN_SEED", 42)
 DEFAULT_SEEDS = [42, 123, 456]
@@ -81,22 +79,18 @@ BATCH_SIZE = _env_int("DQN_BATCH_SIZE", 64)
 REPLAY_BUFFER_SIZE = 100_000
 MIN_REPLAY_SIZE = 20_000
 
-# Entrena cada N transiciones para reducir updates sobre muestras consecutivas
-# demasiado correlacionadas. Mantiene el loop simple y compatible con DQN.
+# Espacia las actualizaciones para reducir la correlación entre muestras.
 TRAIN_EVERY = 4
 
-# Hiperparametros DQN
 LEARNING_RATE = _env_float("DQN_LEARNING_RATE", 5e-5)
 GAMMA = _env_float("DQN_GAMMA", 0.995)
 TARGET_UPDATE_FREQ = 10000
 
-# Exploracion epsilon-greedy
 EPSILON_START = 1.0
 EPSILON_MIN = _env_float("DQN_EPSILON_MIN", 0.05)
 EPSILON_END = EPSILON_MIN
 EPSILON_DECAY_EPISODES = _epsilon_decay_episodes(EPISODES, EPSILON_MIN)
 
-# Recompensas por avance y llegada a la meta.
 X_POSITION_REWARD_SCALE = _env_float("DQN_X_POSITION_REWARD_SCALE", 0.1)
 LEVEL_COMPLETE_REWARD = 100.0
 DEATH_PENALTY = _env_float("DQN_DEATH_PENALTY", 0.0)
@@ -113,19 +107,15 @@ STAGNATION_MIN_STEPS = _env_int("DQN_STAGNATION_MIN_STEPS", X_DELTA_LOG_WINDOW)
 STAGNATION_PENALTY = _env_float("DQN_STAGNATION_PENALTY", 4.0)
 ROLLING_METRICS_WINDOW = 100
 
-# Success retention controls. Sampling remains uniform; these only bound how
-# many extra successful transitions are inserted into replay.
+# Limita las reinserciones exitosas; el muestreo sigue siendo uniforme.
 SUCCESS_REPLAY_REPEAT = 3
 SUCCESS_LAST_TRANSITION_BOOST = 3
 SUCCESS_REPLAY_MAX_RATIO = 0.05
 
-# Simple curriculum: train first on the early segment, then switch to full level
-# once recent progress is consistently past the threshold.
 CURRICULUM_ENABLED = True
 CURRICULUM_PHASE1_X_TARGET = _env_int("DQN_CURRICULUM_PHASE1_X_TARGET", 500)
 CURRICULUM_SWITCH_AVG_MAX_X = _env_float("DQN_CURRICULUM_SWITCH_AVG_MAX_X", 400.0)
 
-# Guardado y evaluacion de modelos
 MODEL_CHECKPOINT_EVERY = _env_int("DQN_MODEL_CHECKPOINT_EVERY", 5000)
 EVALUATION_EVERY = 1000
 EVALUATION_EPISODES = 30
@@ -133,7 +123,6 @@ EVALUATION_RANDOM_START_MAX = _env_int("DQN_EVALUATION_RANDOM_START_MAX", 5)
 SAVE_COMPLETED_CHECKPOINTS = _env_bool("DQN_SAVE_COMPLETED_CHECKPOINTS", False)
 COMPLETED_CHECKPOINT_EVERY = _env_int("DQN_COMPLETED_CHECKPOINT_EVERY", 1000)
 
-# Archivos de salida
 RUN_TIMESTAMP = _env_str("DQN_RUN_TIMESTAMP", "manual")
 RESULTS_DIR = _env_str(
     "DQN_RESULTS_DIR",
@@ -156,7 +145,6 @@ MODEL_OUTPUT_DIR = _env_str(
         RUN_TIMESTAMP,
     ),
 )
-METRICS_FILE = os.path.join(RESULTS_DIR, "training_metrics.csv")
 MODEL_FILE = os.path.join(MODEL_OUTPUT_DIR, "dqn_mario_latest.pth")
 BEST_MAX_X_MODEL_FILE = os.path.join(MODEL_OUTPUT_DIR, "dqn_mario_best_max_x.pth")
 BEST_REWARD_MODEL_FILE = os.path.join(MODEL_OUTPUT_DIR, "dqn_mario_best_reward.pth")
@@ -177,6 +165,5 @@ COMPLETED_MODEL_TEMPLATE = os.path.join(
     "dqn_mario_completed_episode_{episode}.pth",
 )
 
-# Dispositivo: usa CUDA si esta disponible, si no CPU.
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 

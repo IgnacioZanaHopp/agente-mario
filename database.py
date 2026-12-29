@@ -1,10 +1,3 @@
-"""
-SQLite persistence layer for the Mario AI analytics dashboard.
-
-The module exposes small, explicit functions that can be reused by training,
-historical CSV ingestion scripts, and Streamlit dashboards.
-"""
-
 from __future__ import annotations
 
 import sqlite3
@@ -60,7 +53,6 @@ def db_session(db_path: Path | str = DEFAULT_DB_PATH) -> Iterator[sqlite3.Connec
 
 
 def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
-    """Create the relational schema and seed static catalog data."""
     with db_session(db_path) as connection:
         connection.executescript(
             """
@@ -153,9 +145,8 @@ def insert_run(
     notes: Optional[str] = None,
     db_path: Path | str = DEFAULT_DB_PATH,
 ) -> int:
-    """Insert a training/evaluation run and return its generated id_run."""
     if episodes is not None and episodes < 0:
-        raise ValueError("episodes must be greater than or equal to zero")
+        raise ValueError("episodes debe ser mayor o igual que cero")
 
     init_db(db_path)
     with db_session(db_path) as connection:
@@ -201,19 +192,18 @@ def insert_episode_metric(
     duration_seconds: Optional[float] = None,
     db_path: Path | str = DEFAULT_DB_PATH,
 ) -> int:
-    """Insert one episode telemetry row and return its generated id_metric."""
     if episode <= 0:
-        raise ValueError("episode must be greater than zero")
+        raise ValueError("episode debe ser mayor que cero")
     if steps < 0:
-        raise ValueError("steps must be greater than or equal to zero")
+        raise ValueError("steps debe ser mayor o igual que cero")
     if max_x_pos is not None and max_x_pos < 0:
-        raise ValueError("max_x_pos must be greater than or equal to zero")
+        raise ValueError("max_x_pos debe ser mayor o igual que cero")
     if epsilon is not None and not 0.0 <= epsilon <= 1.0:
-        raise ValueError("epsilon must be between 0.0 and 1.0")
+        raise ValueError("epsilon debe estar entre 0.0 y 1.0")
     if loss is not None and loss < 0.0:
-        raise ValueError("loss must be greater than or equal to zero")
+        raise ValueError("loss debe ser mayor o igual que cero")
     if duration_seconds is not None and duration_seconds < 0.0:
-        raise ValueError("duration_seconds must be greater than or equal to zero")
+        raise ValueError("duration_seconds debe ser mayor o igual que cero")
 
     completed_value = int(bool(completed))
 

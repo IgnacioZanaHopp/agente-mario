@@ -1,10 +1,3 @@
-"""
-Retroactive CSV ingestion for Mario AI historical metrics.
-
-Imports DQN and FSM episode-level CSV files into mario_analytics.db while
-preserving one SQLite run per source CSV file.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -83,7 +76,7 @@ def infer_env_id(path: Path, agent_id: str, manifest: dict[str, Any]) -> str:
     if "mundo_1_2" in parts or "1-2" in parts or "mundo_1_2" in path_text:
         return "SuperMarioBros-1-2-v0"
 
-    # The standalone fsm_agent.py baseline in this repository targets 1-2.
+    # Sin manifiesto, FSM corresponde al nivel que usa fsm_agent.py.
     if agent_id == "FSM":
         return "SuperMarioBros-1-2-v0"
 
@@ -99,7 +92,7 @@ def find_manifest(csv_path: Path) -> dict[str, Any]:
         with manifest_path.open("r", encoding="utf-8") as file:
             return json.load(file)
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"[WARN] No se pudo leer manifest {manifest_path}: {exc}")
+        print(f"Aviso: no se pudo leer el manifiesto {manifest_path}: {exc}")
         return {}
 
 
@@ -194,7 +187,7 @@ def insert_metrics_batch(connection: sqlite3.Connection, id_run: int,
 def import_csv(csv_path: Path, db_path: Path) -> tuple[int, int]:
     match = CSV_NAME_PATTERN.match(csv_path.name)
     if not match:
-        print(f"[SKIP] Nombre no reconocido: {csv_path}")
+        print(f"Omitido: nombre no reconocido: {csv_path}")
         return 0, 0
 
     agent_id = match.group("agent").upper()
@@ -211,7 +204,7 @@ def import_csv(csv_path: Path, db_path: Path) -> tuple[int, int]:
                 "SELECT COUNT(*) AS total FROM episode_metrics WHERE id_run = ?",
                 (previous_run,),
             ).fetchone()["total"]
-            print(f"[SKIP] {source_file} ya importado en run {previous_run}: {count} filas")
+            print(f"Omitido: {source_file} ya importado en la corrida {previous_run}: {count} filas")
             return 0, 0
 
         metadata = build_run_metadata(csv_path, agent_id, seed, episodes)
@@ -255,7 +248,7 @@ def import_csv(csv_path: Path, db_path: Path) -> tuple[int, int]:
                 except (TypeError, ValueError) as exc:
                     skipped += 1
                     if skipped <= 5:
-                        print(f"[WARN] Fila invalida en {source_file}: {exc}")
+                        print(f"Aviso: fila inválida en {source_file}: {exc}")
                     continue
 
                 if metric is None:
@@ -271,7 +264,7 @@ def import_csv(csv_path: Path, db_path: Path) -> tuple[int, int]:
                 imported += insert_metrics_batch(connection, id_run, batch)
 
         print(
-            f"[OK] {source_file} -> run {id_run} "
+            f"[OK] {source_file} -> corrida {id_run} "
             f"({metadata['id_agent']}, {metadata['id_env']}): "
             f"{imported} filas importadas, {skipped} omitidas"
         )
@@ -280,14 +273,14 @@ def import_csv(csv_path: Path, db_path: Path) -> tuple[int, int]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Importar CSVs historicos DQN/FSM a mario_analytics.db"
+        description="Importar CSV históricos DQN/FSM a mario_analytics.db"
     )
     parser.add_argument("--db", type=Path, default=database.DEFAULT_DB_PATH)
     parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR)
     args = parser.parse_args()
 
     csv_paths = discover_history_csvs(args.results_dir)
-    print(f"CSVs historicos encontrados: {len(csv_paths)}")
+    print(f"CSV históricos encontrados: {len(csv_paths)}")
 
     total_imported = 0
     total_skipped_rows = 0
@@ -299,7 +292,7 @@ def main() -> None:
         except Exception as exc:
             print(f"[ERROR] No se pudo importar {csv_path}: {exc}")
 
-    print("Importacion finalizada.")
+    print("Importación terminada.")
     print(f"Filas importadas: {total_imported}")
     print(f"Filas omitidas: {total_skipped_rows}")
 

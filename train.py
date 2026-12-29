@@ -50,7 +50,6 @@ from config import (
     TRAIN_DEATH_PENALTY,
     TRAIN_EVERY,
     TRAINING_VERSION,
-    WORLD_NAME,
 )
 from environment import make_mario_env
 from fsm_agent import FSMAgent
@@ -95,8 +94,8 @@ def build_evaluation_path(output_dir, agent_name, seed, episodes):
 def ensure_new_file(path):
     if os.path.exists(path):
         raise FileExistsError(
-            f"No se sobrescribe archivo existente: {path}. "
-            "Usa un results_dir nuevo con version/mundo/seed/timestamp."
+            f"El archivo ya existe: {path}. "
+            "Usa un results_dir nuevo con versión/mundo/seed/timestamp."
         )
 
 
@@ -108,8 +107,8 @@ def ensure_model_dir_is_new(model_output_dir):
     ]
     if existing_checkpoints:
         raise FileExistsError(
-            f"No se sobrescribe directorio de modelos con .pth existentes: "
-            f"{model_output_dir}. Usa DQN_MODEL_OUTPUT_DIR nuevo."
+            f"El directorio ya contiene modelos .pth: "
+            f"{model_output_dir}. Usa otro DQN_MODEL_OUTPUT_DIR."
         )
 
 
@@ -202,7 +201,7 @@ def format_cuda_memory(num_bytes):
 
 def print_cuda_startup_diagnostics(device, require_cuda=False):
     cuda_available = torch.cuda.is_available()
-    print("Diagnostico CUDA inicial")
+    print("Estado inicial de CUDA")
     print(f"- torch.__version__: {torch.__version__}")
     print(f"- torch.cuda.is_available(): {cuda_available}")
 
@@ -220,11 +219,11 @@ def print_cuda_startup_diagnostics(device, require_cuda=False):
     else:
         print("- GPU: no disponible")
 
-    print(f"- device seleccionado: {device}")
+    print(f"- Dispositivo seleccionado: {device}")
 
     if require_cuda and not cuda_available:
         raise RuntimeError(
-            "CUDA requerido, pero no está disponible. Revisa instalación de "
+            "CUDA no está disponible. Revisa la instalación de "
             "PyTorch con CUDA o el entorno virtual."
         )
 
@@ -232,19 +231,19 @@ def print_cuda_startup_diagnostics(device, require_cuda=False):
 def run_device_smoke_test(device, require_cuda=False):
     tensor = torch.ones((2, 2), device=device)
     result = tensor * 2.0
-    print(f"Smoke test device tensor: {result.device}")
+    print(f"Dispositivo de la prueba: {result.device}")
 
     if require_cuda and result.device.type != "cuda":
         raise RuntimeError(
-            "CUDA requerido, pero el smoke test no se ejecuto en CUDA."
+            "La prueba no se ejecutó en CUDA."
         )
 
 
 def print_cuda_episode_diagnostics(agent, episode):
     device = getattr(agent, "device", torch.device(DEVICE))
     gpu_active = device.type == "cuda" and torch.cuda.is_available()
-    print(f"Diagnostico GPU episodio {episode}")
-    print(f"- device agente: {device}")
+    print(f"Estado de la GPU en el episodio {episode}")
+    print(f"- Dispositivo del agente: {device}")
     print(f"- GPU activa: {'sí' if gpu_active else 'no'}")
 
     if gpu_active:
@@ -271,7 +270,7 @@ def maybe_save_best_models(
         best_metrics["max_x_pos"] = max_x_pos
         agent.save(BEST_MAX_X_MODEL_FILE)
         print(
-            f"Checkpoint best max_x | episodio={episode} | "
+            f"Modelo con mayor avance guardado | episodio={episode} | "
             f"max_x={max_x_pos} | archivo={BEST_MAX_X_MODEL_FILE}"
         )
 
@@ -279,7 +278,7 @@ def maybe_save_best_models(
         best_metrics["shaped_reward"] = total_shaped_reward
         agent.save(BEST_REWARD_MODEL_FILE)
         print(
-            f"Nuevo best shaped_reward | episodio={episode} | "
+            f"Nueva mejor recompensa | episodio={episode} | "
             f"reward={total_shaped_reward:.2f} | archivo={BEST_REWARD_MODEL_FILE}"
         )
 
@@ -288,7 +287,7 @@ def maybe_save_best_models(
         if episode % COMPLETED_CHECKPOINT_EVERY == 0:
             agent.save(completed_checkpoint_path)
             print(
-                f"Checkpoint completed | episodio={episode} | "
+                f"Modelo que completó el nivel guardado | episodio={episode} | "
                 f"archivo={completed_checkpoint_path}"
             )
 
@@ -297,7 +296,7 @@ def maybe_save_best_models(
             best_metrics["completed_reward"] = total_shaped_reward
             agent.save(BEST_COMPLETED_MODEL_FILE)
             print(
-                f"Nuevo best completed | episodio={episode} | "
+                f"Nuevo mejor modelo que completó el nivel | episodio={episode} | "
                 f"reward={total_shaped_reward:.2f} | "
                 f"archivo={BEST_COMPLETED_MODEL_FILE}"
             )
@@ -305,11 +304,11 @@ def maybe_save_best_models(
 
 def print_episode_block_summary(start_episode, end_episode, deaths, completions,
                                 completed_episodes):
-    print(f"===== RESUMEN EPISODIOS {start_episode}-{end_episode} =====")
+    print(f"Resumen de episodios {start_episode}-{end_episode}")
     print(f"Muertes: {deaths}")
     print(f"Completados: {completions}")
     print(f"Episodios completados: {completed_episodes}")
-    print("====================================")
+    print("")
 
 
 def evaluate_agent(
@@ -417,10 +416,10 @@ def train(
     }
     if resume_from:
         if agent_name != "dqn":
-            raise ValueError("--resume_from solo esta soportado para agent=dqn")
+            raise ValueError("--resume_from solo está disponible para agent=dqn")
         resume_path = os.path.abspath(resume_from)
         if not os.path.exists(resume_path):
-            raise FileNotFoundError(f"No existe checkpoint resume_from: {resume_path}")
+            raise FileNotFoundError(f"No existe el modelo de resume_from: {resume_path}")
         loaded_metadata = load_resume_weights(agent, resume_path)
         resume_metadata.update(loaded_metadata)
         resume_metadata.update(
@@ -434,11 +433,11 @@ def train(
                 ),
             }
         )
-        print("Reanudacion desde checkpoint activada")
+        print("Entrenamiento reanudado desde el modelo")
         print(f"- checkpoint: {resume_path}")
         print("- se cargaron pesos policy/target")
-        print("- replay buffer nuevo: si")
-        print("- optimizer nuevo: si")
+        print("- Memoria de experiencias nueva: sí")
+        print("- Optimizador nuevo: sí")
         print(
             "- resume_episode_offset usado para epsilon: "
             f"{int(resume_episode_offset)}"
@@ -574,8 +573,6 @@ def train(
                     global_env_steps += 1
                     agent.decay_epsilon(episode + int(resume_episode_offset))
 
-                    # Entrena con menor frecuencia para bajar correlacion entre
-                    # updates consecutivos y estabilizar los targets del DQN.
                     if (
                         len(agent.replay_buffer) >= MIN_REPLAY_SIZE
                         and global_env_steps % TRAIN_EVERY == 0
@@ -613,7 +610,7 @@ def train(
             ):
                 curriculum_phase = 2
                 print(
-                    "Curriculum phase 2 activado | "
+                    "Entrenamiento en el nivel completo activado | "
                     f"episodio={episode} | avg_max_x_{ROLLING_METRICS_WINDOW}="
                     f"{rolling_avg_max_x:.1f}"
                 )
@@ -657,7 +654,7 @@ def train(
                             success_episode=episode,
                         )
                 print(
-                    f"Trayectoria exitosa retenida en replay | episodio={episode} | "
+                    f"Trayectoria exitosa guardada en la memoria | episodio={episode} | "
                     f"transiciones={saved_success_transitions} | "
                     f"repeat={repeat} | terminal_boosts={terminal_boosts}"
                 )
@@ -683,7 +680,7 @@ def train(
                 mean_abs_q = float(last_train_diagnostics["mean_abs_q"])
                 if success_ratio_in_buffer > SUCCESS_REPLAY_MAX_RATIO:
                     print(
-                        "WARNING: success replay ratio above target | "
+                        "Aviso: proporción de experiencias exitosas sobre el límite | "
                         f"ratio={success_ratio_in_buffer:.6f}"
                     )
             else:
@@ -768,7 +765,7 @@ def train(
                         episode=episode,
                     )
                     agent.save(checkpoint_path)
-                    print(f"Checkpoint periodico guardado en {checkpoint_path}")
+                    print(f"Modelo periódico guardado en {checkpoint_path}")
 
             if agent_name == "dqn" and episode % 10 == 0:
                 print_cuda_episode_diagnostics(agent, episode)
@@ -802,10 +799,10 @@ def train(
                         agent.policy_net.state_dict(),
                         best_eval_model_path,
                     )
-                    print("\n[!] NUEVO MEJOR MODELO GUARDADO. Pausa de seguridad I/O...\n")
+                    print("\nNuevo mejor modelo guardado. Pausa de escritura.\n")
                     time.sleep(2)
                 print(
-                    f"Evaluacion episodio={episode} | "
+                    f"Evaluación del episodio={episode} | "
                     f"completion_rate={completion_rate:.3f} | "
                     f"avg_max_x={avg_max_x:.1f} | "
                     f"avg_reward={avg_reward:.2f}"
@@ -846,7 +843,7 @@ def train(
         agent.save(MODEL_FILE)
         print(f"Entrenamiento terminado. Modelo guardado en {MODEL_FILE}")
     else:
-        print("Ejecucion FSM terminada. No se guarda modelo.")
+        print("Ejecución FSM terminada. No se guarda modelo.")
 
     env.close()
     total_training_time_seconds = time.perf_counter() - training_start_time
@@ -944,9 +941,9 @@ def train(
         f"{format_duration(total_training_time_seconds)} "
         f"({total_training_time_seconds:.2f}s)"
     )
-    print(f"Metricas guardadas en {metrics_path}")
+    print(f"Métricas guardadas en {metrics_path}")
     print(f"Evaluaciones guardadas en {evaluation_path}")
-    print(f"Manifest guardado en {manifest_path}")
+    print(f"Manifiesto guardado en {manifest_path}")
     return metrics_path
 
 
@@ -976,7 +973,7 @@ def validate_training_run(csv_path):
     else:
         classification = "Random"
 
-    print("Agent classification:")
+    print("Clasificación del agente:")
     print(f"- {classification}")
     print(f"completion_rate={completion_rate:.4f}")
     print(f"recent_completion_rate={recent_completion_rate:.4f}")
@@ -1050,7 +1047,7 @@ if __name__ == "__main__":
         "--no-require-cuda",
         dest="require_cuda",
         action="store_false",
-        help="Permite ejecutar pruebas locales aunque CUDA no este disponible.",
+        help="Permite ejecutar pruebas locales aunque CUDA no esté disponible.",
     )
     args = parser.parse_args()
     os.makedirs(args.output, exist_ok=True)

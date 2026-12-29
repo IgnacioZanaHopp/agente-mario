@@ -28,14 +28,6 @@ def compute_global_progress_reward(best_x_ever_seen, current_x, reward_scale):
 
 
 class MarioPreprocessWrapper(gym.Wrapper):
-    """
-    Wrapper compatible con la API antigua de gym.
-
-    Convierte cada frame a gris, lo redimensiona a 84x84 y apila los
-    ultimos 4 frames. El estado final queda con forma (4, 84, 84), lista
-    para entrar a una CNN de PyTorch.
-    """
-
     def __init__(self, env, frame_size=FRAME_SIZE, frame_stack=FRAME_STACK,
                  frame_skip=FRAME_SKIP, render=False):
         super().__init__(env)
@@ -66,7 +58,6 @@ class MarioPreprocessWrapper(gym.Wrapper):
         for _ in range(self.frame_stack):
             self.frames.append(processed)
 
-        # Reinicia el estado usado por reward shaping en cada episodio.
         self.prev_x_pos = None
         self.max_x_pos = 0
         self.global_max_updates_this_episode = 0
@@ -81,7 +72,7 @@ class MarioPreprocessWrapper(gym.Wrapper):
         info = {}
         state = None
 
-        # Repite la accion algunos frames para bajar costo computacional.
+        # Repetir la acción reduce el costo de procesar imágenes.
         for _ in range(self.frame_skip):
             state, reward, done, info = self.env.step(action)
             total_reward += reward
@@ -97,7 +88,6 @@ class MarioPreprocessWrapper(gym.Wrapper):
         processed = self._preprocess_frame(state)
         self.frames.append(processed)
 
-        # Conserva informacion util para analisis y logging.
         info["raw_reward"] = total_reward
         info["shaped_reward"] = shaped_reward
         info["episode_steps"] = self.episode_steps
@@ -168,7 +158,7 @@ class MarioPreprocessWrapper(gym.Wrapper):
             avg_x_delta_recent_steps = 0.0
 
         info["avg_x_delta_recent_steps"] = avg_x_delta_recent_steps
-        # Backward-compatible alias for older analysis CSVs/scripts.
+        # Conserva el alias que usan los CSV y scripts anteriores.
         info["avg_x_delta_last_50_steps"] = avg_x_delta_recent_steps
 
         return shaped_reward
@@ -187,12 +177,6 @@ class MarioPreprocessWrapper(gym.Wrapper):
 
 
 def make_mario_env(render=False):
-    """
-    Crea el entorno de Mario con acciones discretas simples.
-
-    render=False sirve para entrenar en modo headless.
-    render=True muestra la ventana del emulador.
-    """
     env = gym_super_mario_bros.make(ENV_NAME)
     env = JoypadSpace(env, RIGHT_ONLY)
     env = MarioPreprocessWrapper(env, render=render)

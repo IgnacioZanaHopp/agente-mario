@@ -288,9 +288,9 @@ class DQNAgent:
         loss_value = float(loss.item())
 
         if mean_abs_q > 100.0:
-            print(f"WARNING: Q-values exploding | mean_abs_q={mean_abs_q:.2f}")
+            print(f"Aviso: valores Q demasiado altos | mean_abs_q={mean_abs_q:.2f}")
         if not math.isfinite(loss_value) or loss_value > 10.0:
-            print(f"WARNING: loss divergence | loss={loss_value}")
+            print(f"Aviso: pérdida fuera de rango | loss={loss_value}")
         if not math.isfinite(loss_value):
             return self.last_train_diagnostics
 

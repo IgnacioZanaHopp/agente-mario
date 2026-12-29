@@ -15,7 +15,7 @@ DEFAULT_MODEL = (
 def play(model_path=DEFAULT_MODEL, episodes=3, random_start_max=5, epsilon=0.05):
     if not os.path.exists(model_path):
         raise FileNotFoundError(
-            f"No se encontro el modelo en {model_path}. "
+            f"No se encontró el modelo en {model_path}. "
             "Entrena primero con python train.py"
         )
 
@@ -25,7 +25,6 @@ def play(model_path=DEFAULT_MODEL, episodes=3, random_start_max=5, epsilon=0.05)
         num_actions=env.action_space.n,
     )
     agent.load(model_path)
-    # Mismo criterio que la evaluacion formal: epsilon controla la exploracion.
     agent.epsilon = epsilon
     agent.epsilon_min = epsilon
 
@@ -36,9 +35,7 @@ def play(model_path=DEFAULT_MODEL, episodes=3, random_start_max=5, epsilon=0.05)
         done = False
         info = {}
 
-        # Arranque aleatorio: 0..random_start_max frames de espera (NOOP), igual
-        # que la evaluacion. Introduce variacion para que cada episodio sea
-        # distinto y no se repita siempre la misma trayectoria determinista.
+        # La espera aleatoria evita repetir siempre la misma trayectoria.
         pasos_iniciales = (
             random.randint(0, random_start_max) if random_start_max > 0 else 0
         )
@@ -57,7 +54,7 @@ def play(model_path=DEFAULT_MODEL, episodes=3, random_start_max=5, epsilon=0.05)
         max_x = int(info.get("max_x_pos", info.get("x_pos", 0)))
         if termino:
             completados += 1
-        estado = "TERMINO EL NIVEL" if termino else f"no termino (max_x={max_x})"
+        estado = "Terminó el nivel" if termino else f"No terminó (max_x={max_x})"
         print(f"Episodio {episode + 1}: {estado} | recompensa={total_reward:.2f}")
 
     env.close()
@@ -65,7 +62,7 @@ def play(model_path=DEFAULT_MODEL, episodes=3, random_start_max=5, epsilon=0.05)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Visualizar agente DQN entrenado")
+    parser = argparse.ArgumentParser(description="Ver jugar al agente DQN entrenado")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--episodes", type=int, default=3)
     parser.add_argument(
@@ -74,8 +71,8 @@ if __name__ == "__main__":
         type=int,
         default=5,
         help=(
-            "Maximo de frames de espera (NOOP) al inicio de cada episodio. "
-            "5 es lo mismo que usa la evaluacion; 0 = siempre la misma partida."
+            "Máximo de frames de espera (NOOP) al inicio de cada episodio. "
+            "5 es lo mismo que usa la evaluación; 0 = siempre la misma partida."
         ),
     )
     parser.add_argument(
@@ -83,8 +80,8 @@ if __name__ == "__main__":
         type=float,
         default=0.05,
         help=(
-            "Probabilidad de accion aleatoria durante el juego. 0.05 es lo "
-            "mismo que usa la evaluacion. Con 0.0 el modelo del 1-1 se queda "
+            "Probabilidad de acción aleatoria durante el juego. 0.05 es lo "
+            "mismo que usa la evaluación. Con 0.0 el modelo del 1-1 se queda "
             "pegado cerca de la meta."
         ),
     )

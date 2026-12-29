@@ -172,15 +172,15 @@ def evaluate(
     finally:
         env.close()
 
-    print(f"Evaluacion terminada en {EVAL_ENV_NAME}")
+    print(f"Evaluación terminada en {EVAL_ENV_NAME}")
     print(f"Modelo: {model_path}")
-    print(f"Epsilon de evaluacion: {epsilon}")
+    print(f"Épsilon de evaluación: {epsilon}")
     print(f"CSV guardado en: {output_path}")
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Evaluacion zero-shot de DQN en SuperMarioBros-1-2-v0"
+        description="Evaluación de DQN sin entrenamiento adicional en SuperMarioBros-1-2-v0"
     )
     parser.add_argument("--model_path", required=True, help="Ruta al archivo .pt")
     parser.add_argument("--episodes", type=int, default=100)
